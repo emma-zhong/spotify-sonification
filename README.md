@@ -9,13 +9,14 @@ npm install
 npm run dev
 ```
 
-The app works immediately with a fictional demo dataset. To use live listening history:
+Open `http://127.0.0.1:5173/` to try the demo. To enable Spotify sign-in, configure one Spotify developer app for the deployment:
 
 1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Add the redirect URI shown in the app's **Spotify setup** dialog. For Vite's default local server this is normally `http://localhost:5173/`.
-3. Paste the app's Client ID into the dialog and connect.
+2. Register `http://127.0.0.1:5173/` for local testing and your exact deployed HTTPS URL with a trailing slash (for example, `https://your-project.vercel.app/`) as redirect URIs. Register each preview domain separately if you want Spotify sign-in there. [Spotify redirect URI rules](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri)
+3. For local development, copy `.env.example` to `.env.local`, set `VITE_SPOTIFY_CLIENT_ID` to the app's public Client ID, and restart Vite. In Vercel, set the same variable under **Settings → Environment Variables** and redeploy so Vite includes it in the build. Keep your Spotify Client Secret out of client-side configuration.
+4. If your Spotify app uses Development Mode, add your testers to its user allowlist. [Spotify quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
 
-Spotify requires the `user-read-recently-played` scope. The PKCE authorization flow stores the token only in the current browser; no client secret or application server is used. Development Mode eligibility and user limits are controlled by Spotify.
+Visitors click **Connect Spotify**, sign in on Spotify's own page in a popup, and approve the `user-read-recently-played` permission. The popup closes and the main tab loads their listening history. The PKCE authorization flow stores the token in the current browser.
 
 ## Sonification mappings
 

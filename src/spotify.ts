@@ -1,8 +1,8 @@
 import type { ListeningTrack } from './types'
 
-const TOKEN_KEY = 'listening-rendered-token'
-const VERIFIER_KEY = 'listening-rendered-verifier'
-const STATE_KEY = 'listening-rendered-state'
+export const spotifyClientId = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? ''
+const TOKEN_KEY = `listening-rendered-token:${spotifyClientId}`
+const CALLBACK_MESSAGE = 'listening-rendered:spotify-callback'
 
 type StoredToken = { accessToken: string; refreshToken?: string; expiresAt: number }
 
@@ -18,43 +18,95 @@ const base64Url = (buffer: ArrayBuffer) =>
 
 const hash = async (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
 
-export const getRedirectUri = () => `${window.location.origin}${window.location.pathname}`
+export async function beginSpotifyLogin() {
+  if (!spotifyClientId) throw new Error('Spotify sign-in is unavailable. You can still use the demo.')
+  if (!globalThis.crypto?.subtle || window.location.origin === 'null') {
+    throw new Error('Open the app over HTTPS or at the local dev server URL to sign in.')
+  }
+  const redirectUri = new URL('/', window.location.origin).href
 
-export async function beginSpotifyLogin(clientId: string) {
-  const verifier = randomString(64)
-  const state = randomString(24)
-  localStorage.setItem(VERIFIER_KEY, verifier)
-  sessionStorage.setItem(STATE_KEY, state)
-  const challenge = base64Url(await hash(verifier))
+  // Open synchronously during the click, before hashing the PKCE verifier.
+  const popup = window.open('about:blank', '_blank', 'popup,width=480,height=720')
+  if (!popup) throw new Error('Allow popups for this site and try Connect Spotify again.')
+  try {
+    const verifier = randomString(64)
+    const state = randomString(24)
+    const challenge = base64Url(await hash(verifier))
+    const code = await requestAuthorization(popup, state, redirectUri, challenge)
+    await exchangeCode(code, redirectUri, verifier)
+  } finally {
+    popup.close()
+  }
+}
+
+function requestAuthorization(popup: Window, state: string, redirectUri: string, challenge: string) {
   const url = new URL('https://accounts.spotify.com/authorize')
   url.search = new URLSearchParams({
-    client_id: clientId,
+    client_id: spotifyClientId,
     response_type: 'code',
-    redirect_uri: getRedirectUri(),
+    redirect_uri: redirectUri,
     scope: 'user-read-recently-played',
     code_challenge_method: 'S256',
     code_challenge: challenge,
     state,
   }).toString()
-  window.location.assign(url)
+  return new Promise<string>((resolve, reject) => {
+    const cleanup = () => {
+      window.removeEventListener('message', receive)
+      window.clearInterval(checkClosed)
+      window.clearTimeout(timeout)
+    }
+    function receive(event: MessageEvent) {
+      if (event.origin !== window.location.origin || event.source !== popup) return
+      const data = event.data
+      if (data?.type !== CALLBACK_MESSAGE || data.state !== state) return
+      cleanup()
+      if (data.error === 'access_denied') reject(new Error('Spotify sign-in was declined.'))
+      else if (typeof data.code === 'string' && data.code && !data.error) resolve(data.code)
+      else reject(new Error('Spotify could not complete sign-in. Please try again.'))
+    }
+    const checkClosed = window.setInterval(() => {
+      if (!popup.closed) return
+      cleanup()
+      reject(new Error('The Spotify sign-in window closed. Please try again.'))
+    }, 400)
+    const timeout = window.setTimeout(() => {
+      cleanup()
+      reject(new Error('Spotify sign-in timed out. Please try again.'))
+    }, 300_000)
+    window.addEventListener('message', receive)
+    try {
+      popup.location.replace(url.href)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
+  })
 }
 
-export async function finishSpotifyLogin(clientId: string): Promise<boolean> {
+export function relaySpotifyCallback(): string | null {
   const params = new URLSearchParams(window.location.search)
-  const code = params.get('code')
-  if (!code) return false
-  const returnedState = params.get('state')
-  const expectedState = sessionStorage.getItem(STATE_KEY)
-  const verifier = localStorage.getItem(VERIFIER_KEY)
-  if (!verifier || !expectedState || returnedState !== expectedState) throw new Error('Spotify login state could not be verified.')
+  if (!params.has('state') || (!params.has('code') && !params.has('error'))) return null
+  window.history.replaceState(null, '', window.location.pathname)
+  if (!window.opener) return 'Return to the original tab and select Connect Spotify again.'
+  window.opener.postMessage({
+    type: CALLBACK_MESSAGE,
+    state: params.get('state'),
+    code: params.get('code'),
+    error: params.get('error'),
+  }, window.location.origin)
+  return 'Returning to Listening, Rendered…'
+}
+
+async function exchangeCode(code: string, redirectUri: string, verifier: string) {
   const response = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: clientId,
+      client_id: spotifyClientId,
       grant_type: 'authorization_code',
       code,
-      redirect_uri: getRedirectUri(),
+      redirect_uri: redirectUri,
       code_verifier: verifier,
     }),
   })
@@ -62,10 +114,6 @@ export async function finishSpotifyLogin(clientId: string): Promise<boolean> {
   const body = await response.json()
   const token: StoredToken = { accessToken: body.access_token, refreshToken: body.refresh_token, expiresAt: Date.now() + body.expires_in * 1000 }
   localStorage.setItem(TOKEN_KEY, JSON.stringify(token))
-  localStorage.removeItem(VERIFIER_KEY)
-  sessionStorage.removeItem(STATE_KEY)
-  window.history.replaceState({}, '', getRedirectUri())
-  return true
 }
 
 async function refresh(clientId: string, token: StoredToken): Promise<StoredToken> {
@@ -86,11 +134,11 @@ export function hasSpotifySession() { return Boolean(localStorage.getItem(TOKEN_
 
 export function disconnectSpotify() { localStorage.removeItem(TOKEN_KEY) }
 
-export async function fetchRecentlyPlayed(clientId: string): Promise<ListeningTrack[]> {
+export async function fetchRecentlyPlayed(): Promise<ListeningTrack[]> {
   const raw = localStorage.getItem(TOKEN_KEY)
   if (!raw) throw new Error('Connect Spotify first.')
   let token: StoredToken = JSON.parse(raw)
-  if (Date.now() > token.expiresAt - 30_000) token = await refresh(clientId, token)
+  if (Date.now() > token.expiresAt - 30_000) token = await refresh(spotifyClientId, token)
   const response = await fetch('https://api.spotify.com/v1/me/player/recently-played?limit=50', {
     headers: { Authorization: `Bearer ${token.accessToken}` },
   })

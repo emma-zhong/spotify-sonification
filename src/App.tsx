@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, ChevronDown, CircleHelp, Clock3, ExternalLink, Headphones, Pause, Play, RefreshCw, Settings2, ShieldCheck, Sparkles, Volume2, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { BarChart3, ChevronDown, CircleHelp, Clock3, ExternalLink, Headphones, Pause, Play, RefreshCw, ShieldCheck, Sparkles, Volume2 } from 'lucide-react'
 import { demoTracks } from './demoData'
 import { playSonification, type SonificationRun } from './sonifier'
-import { beginSpotifyLogin, disconnectSpotify, fetchRecentlyPlayed, finishSpotifyLogin, getRedirectUri, hasSpotifySession } from './spotify'
+import { beginSpotifyLogin, disconnectSpotify, fetchRecentlyPlayed, hasSpotifySession, spotifyClientId } from './spotify'
 import type { ListeningTrack, SonificationSettings } from './types'
-
-const CLIENT_ID_KEY = 'listening-rendered-client-id'
 
 const formatDuration = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 const formatTime = (value: string) => new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
@@ -17,29 +15,13 @@ const compactSpan = (newest: string, oldest: string) => {
 export default function App() {
   const [tracks, setTracks] = useState<ListeningTrack[]>(demoTracks)
   const [mode, setMode] = useState<'demo' | 'spotify'>('demo')
-  const [clientId, setClientId] = useState(() => localStorage.getItem(CLIENT_ID_KEY) ?? '')
-  const [setupOpen, setSetupOpen] = useState(false)
   const [isConnected, setIsConnected] = useState(hasSpotifySession)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
   const [activeTrack, setActiveTrack] = useState<number | null>(null)
   const runRef = useRef<SonificationRun | null>(null)
-  const authHandledRef = useRef(false)
   const [settings, setSettings] = useState<SonificationSettings>({ pitch: 'time', rhythm: 'gaps', timbre: 'context', tempo: 112, octave: 3 })
-
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has('code')) return
-    if (authHandledRef.current) return
-    authHandledRef.current = true
-    if (!clientId) { setSetupOpen(true); setError('Enter the same Client ID used to start this Spotify login.'); return }
-    setLoading(true)
-    finishSpotifyLogin(clientId)
-      .then(() => { setIsConnected(true); return loadSpotify(clientId) })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false))
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const stats = useMemo(() => {
     const artists = new Set(tracks.flatMap((track) => track.artists))
@@ -49,21 +31,25 @@ export default function App() {
     return { artists: artists.size, repeats, span: compactSpan(tracks[0].playedAt, tracks.at(-1)!.playedAt) }
   }, [tracks])
 
-  async function loadSpotify(id = clientId) {
-    setLoading(true); setError('')
+  async function loadSpotify(connect = false) {
+    setLoading(true)
+    setError('')
     try {
-      const recent = await fetchRecentlyPlayed(id)
+      if (connect) {
+        await beginSpotifyLogin()
+        setIsConnected(true)
+      }
+      const recent = await fetchRecentlyPlayed()
       if (!recent.length) throw new Error('Spotify returned no recent tracks.')
-      setTracks(recent); setMode('spotify'); setIsConnected(true)
-    } catch (err) { setError(err instanceof Error ? err.message : 'Something went wrong.') }
-    finally { setLoading(false) }
-  }
-
-  function saveAndConnect() {
-    const value = clientId.trim()
-    if (!value) { setError('A Spotify Client ID is required.'); return }
-    localStorage.setItem(CLIENT_ID_KEY, value)
-    void beginSpotifyLogin(value)
+      runRef.current?.stop()
+      setActiveTrack(null)
+      setTracks(recent)
+      setMode('spotify')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not connect to Spotify.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   function togglePlayback() {
@@ -72,19 +58,21 @@ export default function App() {
     runRef.current = playSonification(tracks, settings, setActiveTrack, () => { setPlaying(false); setActiveTrack(null); runRef.current = null })
   }
 
-  function useDemo() {
-    runRef.current?.stop(); setTracks(demoTracks); setMode('demo'); setSetupOpen(false); setError('')
-  }
-
   function disconnect() {
-    disconnectSpotify(); setIsConnected(false); useDemo()
+    disconnectSpotify()
+    runRef.current?.stop()
+    setActiveTrack(null)
+    setIsConnected(false)
+    setTracks(demoTracks)
+    setMode('demo')
+    setError('')
   }
 
   return (
     <div className="app-shell">
       <header className="site-header">
         <a className="brand" href="#top" aria-label="Listening, Rendered home"><span className="brand-mark"><Volume2 size={17}/></span>Listening, Rendered</a>
-        <nav><a href="#method">Method</a><a href="#limits">What’s missing</a><button className="quiet-button" onClick={() => setSetupOpen(true)}><Settings2 size={16}/> Spotify setup</button></nav>
+        <nav><a href="#method">Method</a><a href="#limits">What’s missing</a></nav>
       </header>
 
       <main id="top">
@@ -94,9 +82,13 @@ export default function App() {
           <p className="hero-copy">Fifty recent plays become fifty synthesized notes. Change the mappings to hear how the same listening history can tell different stories.</p>
           <div className="hero-actions">
             <button className="primary-button" onClick={togglePlayback}>{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}{playing ? 'Stop sonification' : 'Play sonification'}</button>
-            {mode === 'demo' ? <button className="secondary-button" onClick={() => setSetupOpen(true)}><Headphones size={18}/>Use my Spotify data</button> : <button className="secondary-button" onClick={() => loadSpotify()} disabled={loading}><RefreshCw size={18} className={loading ? 'spin' : ''}/>Refresh data</button>}
+            {mode === 'demo'
+              ? <button className="secondary-button" onClick={() => void loadSpotify(true)} disabled={loading || !spotifyClientId}><Headphones size={18}/>{loading ? 'Connecting…' : 'Connect Spotify'}</button>
+              : <button className="secondary-button" onClick={() => void loadSpotify()} disabled={loading}><RefreshCw size={18} className={loading ? 'spin' : ''}/>Refresh data</button>}
           </div>
-          <p className="mode-note"><span className={mode === 'spotify' ? 'source spotify' : 'source'}>{mode === 'spotify' ? 'Live Spotify data' : 'Demo data'}</span>{mode === 'demo' ? 'Connect Spotify when you’re ready. The demo is fully interactive.' : 'Only the 50 most recent plays are loaded into this browser.'}</p>
+          <p className="mode-note"><span className={mode === 'spotify' ? 'source spotify' : 'source'}>{mode === 'spotify' ? 'Live Spotify data' : 'Demo data'}</span>{mode === 'spotify' ? 'Only the 50 most recent plays are loaded into this browser.' : spotifyClientId ? 'Sign in with Spotify to hear your own listening history.' : 'Spotify sign-in is unavailable on this build. You can still play the demo.'}</p>
+          {error && <p className="error-message" role="alert">{error}</p>}
+          {isConnected && <button className="quiet-button" onClick={disconnect} disabled={loading}>Disconnect Spotify</button>}
         </section>
 
         <section className="instrument" aria-label="Sonification instrument">
@@ -167,17 +159,6 @@ export default function App() {
       </main>
       <footer><span>Listening, Rendered</span><span>Music & Data · Final Project</span></footer>
 
-      {setupOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSetupOpen(false) }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <button className="modal-close" onClick={() => setSetupOpen(false)} aria-label="Close"><X/></button>
-        <div className="modal-icon"><Headphones/></div><p className="section-label">Spotify connection</p><h2 id="setup-title">Use your listening history</h2><p>Create or open an app in the Spotify Developer Dashboard, then add this exact redirect URI:</p>
-        <div className="redirect-box"><code>{getRedirectUri()}</code><button onClick={() => navigator.clipboard.writeText(getRedirectUri())}>Copy</button></div>
-        <label className="text-field"><span>Spotify Client ID</span><input value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="Paste your Client ID" autoComplete="off"/></label>
-        {error && <p className="error-message">{error}</p>}
-        <button className="primary-button full" onClick={saveAndConnect} disabled={loading}>{loading ? 'Connecting…' : 'Connect Spotify'}</button>
-        <div className="modal-divider"><span>or</span></div><button className="secondary-button full" onClick={useDemo}>Continue with demo data</button>
-        {isConnected && <button className="disconnect-button" onClick={disconnect}>Disconnect saved Spotify session</button>}
-        <p className="privacy-note"><ShieldCheck size={15}/>Your Client ID and login token stay in this browser. No listening data is sent to another server.</p>
-      </div></div>}
     </div>
   )
 }
