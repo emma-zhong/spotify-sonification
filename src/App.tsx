@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, Headphones, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, type SonificationRun } from './sonifier'
-import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, spotifyClientId } from './spotify'
+import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, loadArtistGenres, spotifyClientId } from './spotify'
 import type { ListeningTrack, SonificationSettings, TrackRange } from './types'
 
 const ranges: [TrackRange, string][] = [
@@ -12,6 +12,12 @@ const ranges: [TrackRange, string][] = [
   ['long_term', 'Top songs · 1 year'],
 ]
 const keys = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
+const keyChoices = keys.flatMap((name, key) => (['major', 'minor'] as const).map((keyMode) => ({
+  value: key + ':' + keyMode,
+  label: name + ' ' + keyMode,
+  key,
+  keyMode,
+})))
 const duration = (ms: number) => Math.floor(ms / 60_000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0')
 const timeFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -23,20 +29,32 @@ export default function App() {
   const [tracks, setTracks] = useState(demoTracks)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [genreStatus, setGenreStatus] = useState<'idle' | 'loading' | 'loaded'>('idle')
   const [playing, setPlaying] = useState(false)
   const [activeNote, setActiveNote] = useState<number | null>(null)
   const playback = useRef<SonificationRun | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const trackList = useRef<HTMLOListElement>(null)
   const [recentSettings, setRecentSettings] = useState<SonificationSettings>({
-    pitch: 'time', rhythm: 'gaps', timbre: 'context', tempo: 112, octave: 3, key: 0,
+    pitch: 'time', rhythm: 'gaps', timbre: 'context', tempo: 112, octave: 3, key: 0, keyMode: 'major',
   })
   const [topPitch, setTopPitch] = useState<SonificationSettings['pitch']>('rank')
+  const [topRhythm, setTopRhythm] = useState<SonificationSettings['rhythm']>('even')
   const [topTimbre, setTopTimbre] = useState<SonificationSettings['timbre']>('single')
 
   const recent = range === 'recent'
-  const settings = recent ? recentSettings : {
-    ...recentSettings, pitch: topPitch, rhythm: 'even' as const, timbre: topTimbre,
+  const genreCount = tracks.filter((track) => track.artistGenre).length
+  const hasReleaseYear = tracks.some((track) => track.releaseYear !== undefined)
+  const defaultPitch = recent ? 'time' : 'rank'
+  const selected = recent ? recentSettings : {
+    ...recentSettings, pitch: topPitch, rhythm: topRhythm, timbre: topTimbre,
+  }
+  const settings: SonificationSettings = {
+    ...selected,
+    pitch: (selected.pitch === 'genre' && !genreCount) || (selected.pitch === 'releaseYear' && !hasReleaseYear)
+      ? defaultPitch
+      : selected.pitch,
+    timbre: selected.timbre === 'genre' && !genreCount ? 'single' : selected.timbre,
   }
   const orderedTracks = useMemo(() => recent ? [...tracks].reverse() : tracks, [recent, tracks])
 
@@ -91,6 +109,7 @@ export default function App() {
       }
       const result = await fetchSpotifyTracks(nextRange)
       setTracks(result)
+      setGenreStatus('idle')
       setRange(nextRange)
       trackList.current?.scrollTo(0, 0)
       if (connect) {
@@ -99,6 +118,21 @@ export default function App() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load Spotify tracks.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function enrichGenres() {
+    setLoading(true)
+    setGenreStatus('loading')
+    setError('')
+    try {
+      setTracks(await loadArtistGenres(tracks))
+      setGenreStatus('loaded')
+    } catch {
+      setGenreStatus('idle')
+      setError('Could not load artist genres. Try again or reconnect to Spotify.')
     } finally {
       setLoading(false)
     }
@@ -171,7 +205,7 @@ export default function App() {
               <div className="visualization" aria-hidden="true">
                 {orderedTracks.map((track, index) => {
                   const midi = getMidi(index, orderedTracks, settings)
-                  const position = (midi - (settings.octave + 1) * 12) / 45
+                  const position = (midi - (settings.octave + 1) * 12) / 46
                   return (
                     <div className="note-column" key={track.id}>
                       <span className={activeNote === index ? 'playing' : ''} style={{ bottom: (10 + position * 80) + '%' }} />
@@ -184,20 +218,27 @@ export default function App() {
 
               <fieldset className="controls" disabled={playing || loading}>
                 <Select label="Pitch" value={settings.pitch}
-                  options={[[recent ? 'time' : 'rank', recent ? 'Time of day' : 'Track rank'], ['duration', 'Track duration'], ['artist', 'Primary artist']]}
+                  options={[[defaultPitch, recent ? 'Time of day' : 'Track rank'], ['duration', 'Track duration'], ['artist', 'Primary artist'],
+                    ...(hasReleaseYear ? [['releaseYear', 'Album release year'] as const] : []),
+                    ...(genreCount ? [['genre', 'Artist genre'] as const] : [])]}
                   onChange={(pitch) => recent ? setRecentSettings({ ...recentSettings, pitch }) : setTopPitch(pitch)} />
-                <Select label="Rhythm" value={settings.rhythm} disabled={!recent}
-                  options={recent ? [['gaps', 'Listening gaps'], ['even', 'Equal spacing']] : [['even', 'Equal spacing']]}
-                  onChange={(rhythm) => setRecentSettings({ ...recentSettings, rhythm })} />
+                <Select label="Rhythm" value={settings.rhythm}
+                  options={[...(recent ? [['gaps', 'Listening gaps'] as const] : []), ['even', 'Equal spacing'], ['duration', 'Track duration']]}
+                  onChange={(rhythm) => recent ? setRecentSettings({ ...recentSettings, rhythm }) : setTopRhythm(rhythm)} />
                 <Select label="Timbre" value={settings.timbre}
-                  options={[...(recent ? [['context', 'Playback context'] as const] : []), ['single', 'Sine wave'], ['triangle', 'Triangle wave']]}
+                  options={[...(recent ? [['context', 'Playback context'] as const] : []), ['single', 'Sine wave'], ['triangle', 'Triangle wave'],
+                    ['duration', 'Track duration'], ...(genreCount ? [['genre', 'Artist genre'] as const] : [])]}
                   onChange={(timbre) => recent ? setRecentSettings({ ...recentSettings, timbre }) : setTopTimbre(timbre)} />
                 <div className="bottom-controls">
                   <label className="tempo"><span>Tempo <output>{settings.tempo} BPM</output></span>
                     <input aria-label="Tempo" type="range" min="72" max="180" value={settings.tempo} onChange={(event) => setRecentSettings({ ...recentSettings, tempo: Number(event.target.value) })} />
                   </label>
-                  <Select label="Key" value={String(settings.key)} options={keys.map((name, index) => [String(index), name + ' Dorian'])}
-                    onChange={(key) => setRecentSettings({ ...recentSettings, key: Number(key) })} />
+                  <Select label="Key" value={settings.key + ':' + settings.keyMode}
+                    options={keyChoices.map(({ value, label }) => [value, label])}
+                    onChange={(value) => {
+                      const choice = keyChoices.find((choice) => choice.value === value)
+                      if (choice) setRecentSettings({ ...recentSettings, key: choice.key, keyMode: choice.keyMode })
+                    }} />
                 </div>
               </fieldset>
             </section>
@@ -208,7 +249,14 @@ export default function App() {
               <p className="list-caption">{recent
                 ? 'Most recent first. Playback starts with the oldest play.'
                 : 'Playback starts with the highest-ranked song. This view has no play timestamps or contexts.'}</p>
-              {loading && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
+              {source === 'spotify' && tracks.some((track) => track.primaryArtistId) && genreStatus !== 'loaded' &&
+                <button className="text-button" onClick={() => void enrichGenres()} disabled={loading || playing}>
+                  {genreStatus === 'loading' ? 'Loading artist genres…' : 'Load artist genres'}
+                </button>}
+              {genreStatus === 'loaded' && <p role="status" className="list-caption">
+                {genreCount ? `Artist genres available for ${genreCount} of ${tracks.length} entries.` : 'Spotify did not return artist genres for these songs.'}
+              </p>}
+              {loading && genreStatus !== 'loading' && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
               {error && <p role="alert" className="error">{error}</p>}
               {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}
               <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'} aria-busy={loading}>
@@ -223,6 +271,7 @@ export default function App() {
                       <span className="track-cover">{track.image ? <img src={track.image} alt="" loading="lazy" /> : <Music2 size={16} />}</span>
                       <span className="track-name">
                         <strong>{track.name}</strong><span>{track.artists.join(', ')}</span>
+                        {(track.releaseYear || track.artistGenre) && <span>{[track.releaseYear, track.artistGenre].filter(Boolean).join(' · ')}</span>}
                         {track.playedAt && <time dateTime={track.playedAt}>{timeFormat.format(new Date(track.playedAt))}</time>}
                       </span>
                       <span className="track-detail"><strong>{note}</strong>{duration(track.durationMs)}</span>
@@ -267,14 +316,16 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <h2>From listening data to sound</h2>
         <p>Each play or ranked song becomes one synthesized note. The app uses track metadata and generates its own audio in the browser.</p>
         <dl>
-          <dt>Pitch and key</dt><dd>Map time of day, track duration, primary artist, or Spotify rank to a pitch. The key transposes the Dorian scale.</dd>
-          <dt>Rhythm and tempo</dt><dd>Recent plays can preserve compressed gaps between timestamps. Ranked songs use equal spacing. Tempo controls playback speed, and longer tracks produce longer notes.</dd>
-          <dt>Timbre</dt><dd>Playback context can give recent plays different wave shapes. A single sine or triangle wave makes it easier to hear the pitch and rhythm mappings on their own.</dd>
+          <dt>Pitch and key</dt><dd>Map listening data to a note in the selected scale. Newer album releases sound higher in the release-year mapping. In the genre mapping, labels are assigned pitches in alphabetical order.</dd>
+          <dt>Rhythm and tempo</dt><dd>Choose equal spacing, gaps between recent plays, or track duration. Duration-based rhythm leaves more space after longer songs. The tempo slider sets the speed of the synthesized sequence.</dd>
+          <dt>Timbre</dt><dd>Choose one wave shape or vary the sound by playback context, artist genre, or track duration. Longer tracks sound brighter in the duration mapping. Genres share a small set of wave shapes.</dd>
         </dl>
       </section>
       <section className="panel">
         <h2>What the data can tell us</h2>
         <p>Recent plays can reveal clusters or long pauses. Top songs reflect Spotify’s estimate of listening affinity over roughly four weeks, six months, or a year. They don’t provide play counts or the times and contexts of individual plays.</p>
+        <p>Release year refers to the listed album or single. The genre label uses the first tag Spotify returns for the primary artist, so it can miss what makes a specific song distinctive. Missing years or genres use a middle-range pitch when mapped to pitch. Missing genres use a sine wave when mapped to timbre.</p>
+        <p>Track BPM and danceability require Spotify’s restricted Audio Features endpoint.</p>
         <p>A repeated song could come from a favorite album, a shared speaker, or an accidental loop. The app makes parts of the listening record audible, while the reasons behind the record stay with the listener.</p>
       </section>
       <section className="panel">
@@ -283,6 +334,7 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <ul>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks">Spotify Top Items</a></li>
+          <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-an-artist">Spotify Artist Metadata</a></li>
           <li><a href="https://medium.com/@astromattrusso/sonification-101-how-to-convert-data-into-music-with-python-71a6dd67751c">Matt Russo’s Sonification 101</a></li>
         </ul>
       </section>

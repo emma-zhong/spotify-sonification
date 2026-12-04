@@ -137,8 +137,8 @@ export function disconnectSpotify() { localStorage.removeItem(TOKEN_KEY) }
 type SpotifyTrack = {
   id: string
   name: string
-  artists: { name: string }[]
-  album: { name: string; images?: { url: string }[] }
+  artists: { id?: string; name: string }[]
+  album: { name: string; images?: { url: string }[]; release_date?: string }
   duration_ms: number
 }
 
@@ -148,16 +148,21 @@ type SpotifyPlay = {
   context?: { type: string } | null
 }
 
-export async function fetchSpotifyTracks(range: TrackRange): Promise<ListeningTrack[]> {
+async function getAccessToken() {
   const raw = localStorage.getItem(TOKEN_KEY)
   if (!raw) throw new Error('Connect Spotify first.')
   let token: StoredToken = JSON.parse(raw)
   if (Date.now() > token.expiresAt - 30_000) token = await refresh(spotifyClientId, token)
+  return token.accessToken
+}
+
+export async function fetchSpotifyTracks(range: TrackRange): Promise<ListeningTrack[]> {
+  const accessToken = await getAccessToken()
   const path = range === 'recent'
     ? 'player/recently-played?limit=50'
     : `top/tracks?limit=50&time_range=${range}`
   const response = await fetch(`https://api.spotify.com/v1/me/${path}`, {
-    headers: { Authorization: `Bearer ${token.accessToken}` },
+    headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
     if (response.status === 403) throw new Error('Spotify denied access. Check the app allowlist and reconnect to grant both listening permissions.')
@@ -180,15 +185,52 @@ export async function fetchSpotifyTracks(range: TrackRange): Promise<ListeningTr
 }
 
 function toListeningTrack(track: SpotifyTrack): ListeningTrack {
+  const releaseYear = Number(track.album.release_date?.match(/^\d{4}(?=-|$)/)?.[0])
   return {
     id: track.id,
     name: track.name,
     artists: track.artists.map((artist) => artist.name),
+    primaryArtistId: track.artists[0]?.id,
     album: track.album.name,
+    releaseYear: releaseYear > 0 ? releaseYear : undefined,
     image: track.album.images?.[2]?.url ?? track.album.images?.[0]?.url,
     durationMs: track.duration_ms,
     context: 'unknown',
   }
+}
+
+// Store catalog labels for this browser session, including artists with no assigned genre.
+const artistGenres = new Map<string, string | undefined>()
+
+export async function loadArtistGenres(tracks: ListeningTrack[]): Promise<ListeningTrack[]> {
+  const ids = [...new Set(tracks.flatMap(({ primaryArtistId }) => primaryArtistId ? [primaryArtistId] : []))]
+  const pending = ids.filter((id) => !artistGenres.has(id))
+  if (pending.length) {
+    const accessToken = await getAccessToken()
+    let stop = false
+
+    // Development Mode requires individual artist lookups. Keep each batch small.
+    for (let start = 0; start < pending.length && !stop; start += 4) {
+      await Promise.all(pending.slice(start, start + 4).map(async (id) => {
+        try {
+          const response = await fetch(`https://api.spotify.com/v1/artists/${encodeURIComponent(id)}`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: AbortSignal.timeout(5_000),
+          })
+          if (response.status === 401 || response.status === 403 || response.status === 429) stop = true
+          if (!response.ok) return
+          const { genres }: { genres?: string[] } = await response.json()
+          artistGenres.set(id, genres?.map((genre) => genre.trim()).find(Boolean))
+        } catch {
+          stop = true
+        }
+      }))
+    }
+  }
+
+  return tracks.map((track) => track.primaryArtistId
+    ? { ...track, artistGenre: artistGenres.get(track.primaryArtistId) }
+    : track)
 }
 
 function parseContext(type?: string): ListeningTrack['context'] {
