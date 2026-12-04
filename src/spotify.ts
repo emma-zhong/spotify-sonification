@@ -1,4 +1,4 @@
-import type { ListeningTrack } from './types'
+import type { ListeningTrack, TrackRange } from './types'
 
 export const spotifyClientId = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() ?? ''
 const TOKEN_KEY = `listening-rendered-token:${spotifyClientId}`
@@ -45,7 +45,7 @@ function requestAuthorization(popup: Window, state: string, redirectUri: string,
     client_id: spotifyClientId,
     response_type: 'code',
     redirect_uri: redirectUri,
-    scope: 'user-read-recently-played',
+    scope: 'user-read-recently-played user-top-read',
     code_challenge_method: 'S256',
     code_challenge: challenge,
     state,
@@ -134,26 +134,61 @@ export function hasSpotifySession() { return Boolean(localStorage.getItem(TOKEN_
 
 export function disconnectSpotify() { localStorage.removeItem(TOKEN_KEY) }
 
-export async function fetchRecentlyPlayed(): Promise<ListeningTrack[]> {
+type SpotifyTrack = {
+  id: string
+  name: string
+  artists: { name: string }[]
+  album: { name: string; images?: { url: string }[] }
+  duration_ms: number
+}
+
+type SpotifyPlay = {
+  track: SpotifyTrack | null
+  played_at: string
+  context?: { type: string } | null
+}
+
+export async function fetchSpotifyTracks(range: TrackRange): Promise<ListeningTrack[]> {
   const raw = localStorage.getItem(TOKEN_KEY)
   if (!raw) throw new Error('Connect Spotify first.')
   let token: StoredToken = JSON.parse(raw)
   if (Date.now() > token.expiresAt - 30_000) token = await refresh(spotifyClientId, token)
-  const response = await fetch('https://api.spotify.com/v1/me/player/recently-played?limit=50', {
+  const path = range === 'recent'
+    ? 'player/recently-played?limit=50'
+    : `top/tracks?limit=50&time_range=${range}`
+  const response = await fetch(`https://api.spotify.com/v1/me/${path}`, {
     headers: { Authorization: `Bearer ${token.accessToken}` },
   })
-  if (!response.ok) throw new Error(response.status === 403 ? 'Spotify did not allow access. Check your app user list and Premium eligibility.' : 'Could not load recent Spotify activity.')
-  const body = await response.json()
-  return body.items.map((item: any): ListeningTrack => ({
-    id: `${item.track.id}-${item.played_at}`,
-    name: item.track.name,
-    artists: item.track.artists.map((artist: any) => artist.name),
-    album: item.track.album.name,
-    image: item.track.album.images?.[2]?.url ?? item.track.album.images?.[0]?.url,
-    durationMs: item.track.duration_ms,
-    playedAt: item.played_at,
-    context: parseContext(item.context?.type),
-  }))
+  if (!response.ok) {
+    if (response.status === 403) throw new Error('Spotify denied access. Check the app allowlist and reconnect to grant both listening permissions.')
+    throw new Error('Could not load this Spotify listening view.')
+  }
+  if (range !== 'recent') {
+    const { items }: { items: SpotifyTrack[] } = await response.json()
+    return items.map((track) => toListeningTrack(track))
+  }
+  const { items }: { items: SpotifyPlay[] } = await response.json()
+  return items.flatMap(({ track, played_at, context }, index) => {
+    if (!track) return []
+    return [{
+      ...toListeningTrack(track),
+      id: `${track.id}-${played_at}-${index}`,
+      playedAt: played_at,
+      context: parseContext(context?.type),
+    }]
+  })
+}
+
+function toListeningTrack(track: SpotifyTrack): ListeningTrack {
+  return {
+    id: track.id,
+    name: track.name,
+    artists: track.artists.map((artist) => artist.name),
+    album: track.album.name,
+    image: track.album.images?.[2]?.url ?? track.album.images?.[0]?.url,
+    durationMs: track.duration_ms,
+    context: 'unknown',
+  }
 }
 
 function parseContext(type?: string): ListeningTrack['context'] {

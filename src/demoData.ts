@@ -1,4 +1,4 @@
-import type { ListeningTrack } from './types'
+import type { ListeningTrack, TopTrackRange } from './types'
 
 const titles = [
   'Soft Static', 'Late Bus', 'Glass Hours', 'Second Weather', 'Almost Home',
@@ -23,3 +23,11 @@ export const demoTracks: ListeningTrack[] = Array.from({ length: 50 }, (_, index
     context: contexts[index % contexts.length],
   }
 }).reverse()
+
+export function demoTopTracks(range: TopTrackRange): ListeningTrack[] {
+  const offset = { short_term: 0, medium_term: 4, long_term: 9 }[range]
+  return titles.map((_, index) => {
+    const track = demoTracks[(index * 7 + offset) % titles.length]
+    return { ...track, playedAt: undefined, context: 'unknown' }
+  })
+}

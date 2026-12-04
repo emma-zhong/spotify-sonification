@@ -1,185 +1,291 @@
-import { useMemo, useRef, useState } from 'react'
-import { BarChart3, ChevronDown, CircleHelp, Clock3, ExternalLink, Headphones, Pause, Play, RefreshCw, ShieldCheck, Sparkles, Volume2 } from 'lucide-react'
-import { demoTracks } from './demoData'
-import { playSonification, type SonificationRun } from './sonifier'
-import { beginSpotifyLogin, disconnectSpotify, fetchRecentlyPlayed, hasSpotifySession, spotifyClientId } from './spotify'
-import type { ListeningTrack, SonificationSettings } from './types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, ChevronDown, Headphones, Music2, Play, Square } from 'lucide-react'
+import { demoTopTracks, demoTracks } from './demoData'
+import { getMidi, playSonification, type SonificationRun } from './sonifier'
+import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, spotifyClientId } from './spotify'
+import type { ListeningTrack, SonificationSettings, TrackRange } from './types'
 
-const formatDuration = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
-const formatTime = (value: string) => new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
-const compactSpan = (newest: string, oldest: string) => {
-  const hours = Math.max(1, Math.round((new Date(newest).getTime() - new Date(oldest).getTime()) / 3_600_000))
-  return hours < 24 ? `${hours} hours` : `${Math.round(hours / 24)} days`
-}
+const ranges: [TrackRange, string][] = [
+  ['recent', 'Recently played'],
+  ['short_term', 'Top songs · 4 weeks'],
+  ['medium_term', 'Top songs · 6 months'],
+  ['long_term', 'Top songs · 1 year'],
+]
+const keys = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
+const duration = (ms: number) => Math.floor(ms / 60_000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0')
+const timeFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export default function App() {
-  const [tracks, setTracks] = useState<ListeningTrack[]>(demoTracks)
-  const [mode, setMode] = useState<'demo' | 'spotify'>('demo')
-  const [isConnected, setIsConnected] = useState(hasSpotifySession)
+  const [screen, setScreen] = useState<'welcome' | 'workspace' | 'methods'>('welcome')
+  const [source, setSource] = useState<'sample' | 'spotify'>('sample')
+  const [connected, setConnected] = useState(hasSpotifySession)
+  const [range, setRange] = useState<TrackRange>('recent')
+  const [tracks, setTracks] = useState(demoTracks)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
-  const [activeTrack, setActiveTrack] = useState<number | null>(null)
-  const runRef = useRef<SonificationRun | null>(null)
-  const [settings, setSettings] = useState<SonificationSettings>({ pitch: 'time', rhythm: 'gaps', timbre: 'context', tempo: 112, octave: 3 })
+  const [activeNote, setActiveNote] = useState<number | null>(null)
+  const playback = useRef<SonificationRun | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const trackList = useRef<HTMLOListElement>(null)
+  const [recentSettings, setRecentSettings] = useState<SonificationSettings>({
+    pitch: 'time', rhythm: 'gaps', timbre: 'context', tempo: 112, octave: 3, key: 0,
+  })
+  const [topPitch, setTopPitch] = useState<SonificationSettings['pitch']>('rank')
+  const [topTimbre, setTopTimbre] = useState<SonificationSettings['timbre']>('single')
 
-  const stats = useMemo(() => {
-    const artists = new Set(tracks.flatMap((track) => track.artists))
-    const counts = new Map<string, number>()
-    tracks.forEach((track) => counts.set(track.name, (counts.get(track.name) ?? 0) + 1))
-    const repeats = [...counts.values()].reduce((sum, count) => sum + Math.max(0, count - 1), 0)
-    return { artists: artists.size, repeats, span: compactSpan(tracks[0].playedAt, tracks.at(-1)!.playedAt) }
-  }, [tracks])
+  const recent = range === 'recent'
+  const settings = recent ? recentSettings : {
+    ...recentSettings, pitch: topPitch, rhythm: 'even' as const, timbre: topTimbre,
+  }
+  const orderedTracks = useMemo(() => recent ? [...tracks].reverse() : tracks, [recent, tracks])
 
-  async function loadSpotify(connect = false) {
-    setLoading(true)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    heading.current?.focus({ preventScroll: true })
+  }, [screen])
+
+  useEffect(() => {
+    if (activeNote === null || !trackList.current) return
+    const list = trackList.current
+    const row = list.querySelector('.track-row.active')
+    if (!row) return
+    const rowRect = row.getBoundingClientRect()
+    const listRect = list.getBoundingClientRect()
+    if (rowRect.top < listRect.top) list.scrollTop += rowRect.top - listRect.top
+    if (rowRect.bottom > listRect.bottom) list.scrollTop += rowRect.bottom - listRect.bottom
+  }, [activeNote])
+
+  function stopPlayback() {
+    playback.current?.stop()
+  }
+
+  function navigate(next: typeof screen) {
+    stopPlayback()
     setError('')
+    setScreen(next)
+  }
+
+  function showSample() {
+    setSource('sample')
+    setRange('recent')
+    setTracks(demoTracks)
+    navigate('workspace')
+  }
+
+  async function loadTracks(nextRange: TrackRange, connect = false) {
+    stopPlayback()
+    setError('')
+    if (!connect && source === 'sample') {
+      setTracks(nextRange === 'recent' ? demoTracks : demoTopTracks(nextRange))
+      setRange(nextRange)
+      trackList.current?.scrollTo(0, 0)
+      return
+    }
+
+    setLoading(true)
     try {
       if (connect) {
         await beginSpotifyLogin()
-        setIsConnected(true)
+        setConnected(true)
       }
-      const recent = await fetchRecentlyPlayed()
-      if (!recent.length) throw new Error('Spotify returned no recent tracks.')
-      runRef.current?.stop()
-      setActiveTrack(null)
-      setTracks(recent)
-      setMode('spotify')
+      const result = await fetchSpotifyTracks(nextRange)
+      setTracks(result)
+      setRange(nextRange)
+      trackList.current?.scrollTo(0, 0)
+      if (connect) {
+        setSource('spotify')
+        navigate('workspace')
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not connect to Spotify.')
+      setError(err instanceof Error ? err.message : 'Could not load Spotify tracks.')
     } finally {
       setLoading(false)
     }
   }
 
-  function togglePlayback() {
-    if (playing) { runRef.current?.stop(); runRef.current = null; setPlaying(false); setActiveTrack(null); return }
-    setPlaying(true)
-    runRef.current = playSonification(tracks, settings, setActiveTrack, () => { setPlaying(false); setActiveTrack(null); runRef.current = null })
-  }
-
   function disconnect() {
     disconnectSpotify()
-    runRef.current?.stop()
-    setActiveTrack(null)
-    setIsConnected(false)
-    setTracks(demoTracks)
-    setMode('demo')
-    setError('')
+    setConnected(false)
+    navigate('welcome')
+  }
+
+  function togglePlayback() {
+    if (playing) {
+      stopPlayback()
+      return
+    }
+    try {
+      playback.current = playSonification(orderedTracks, settings, setActiveNote, () => {
+        playback.current = null
+        setPlaying(false)
+        setActiveNote(null)
+      })
+      setPlaying(true)
+    } catch {
+      setError('Audio is unavailable in this browser.')
+    }
+  }
+
+  if (screen === 'welcome') {
+    return (
+      <main className="welcome">
+        <div className="welcome-content">
+          <span className="brand-icon"><Music2 aria-hidden="true" size={24} /></span>
+          <h1 ref={heading} tabIndex={-1}>Spotify Data Sonification</h1>
+          <p>Turn your listening history into sound.</p>
+          <div className="welcome-actions">
+            <button className="button primary" onClick={() => void loadTracks('recent', true)} disabled={loading || !spotifyClientId}>
+              <Headphones size={18} />{loading ? 'Connecting…' : 'Connect Spotify'}
+            </button>
+            <button className="button" onClick={showSample} disabled={loading}>Use sample data</button>
+          </div>
+          {!spotifyClientId && <p className="fine-print">Spotify sign-in is unavailable on this build.</p>}
+          {error && <p role="alert" className="error">{error}</p>}
+          {connected && <button className="text-button" onClick={disconnect} disabled={loading}>Disconnect Spotify</button>}
+        </div>
+      </main>
+    )
   }
 
   return (
-    <div className="app-shell">
-      <header className="site-header">
-        <a className="brand" href="#top" aria-label="Listening, Rendered home"><span className="brand-mark"><Volume2 size={17}/></span>Listening, Rendered</a>
-        <nav><a href="#method">Method</a><a href="#limits">What’s missing</a></nav>
+    <div className="page">
+      <header className="page-header">
+        <button className="text-button" onClick={() => navigate(screen === 'methods' ? 'workspace' : 'welcome')} disabled={loading}>
+          <ArrowLeft size={17} />{screen === 'methods' ? 'Back to sonification' : 'Change data source'}
+        </button>
+        <span className="source-label">{source === 'sample' ? 'Sample data' : 'Spotify data'}</span>
       </header>
+      {screen === 'methods' ? <Methods heading={heading} /> : (
+        <main>
+          <h1 className="page-title" ref={heading} tabIndex={-1}>Listening sonification</h1>
+          <div className="workspace">
+            <section className="panel" aria-labelledby="visualization-heading">
+              <div className="panel-heading">
+                <h2 id="visualization-heading">Music visualization</h2>
+                <button className="button primary play-button" onClick={togglePlayback} disabled={loading || !tracks.length}>
+                  {playing ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+                  {playing ? 'Stop' : 'Play'}
+                </button>
+              </div>
+              <div className="visualization" aria-hidden="true">
+                {orderedTracks.map((track, index) => {
+                  const midi = getMidi(index, orderedTracks, settings)
+                  const position = (midi - (settings.octave + 1) * 12) / 45
+                  return (
+                    <div className="note-column" key={track.id}>
+                      <span className={activeNote === index ? 'playing' : ''} style={{ bottom: (10 + position * 80) + '%' }} />
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="visualization-caption"><span>{recent ? 'Oldest play' : 'Highest ranked'}</span><span>{recent ? 'Newest play' : 'Lowest ranked'}</span></div>
+              <p className="play-status">{activeNote === null ? 'Each mark is one note. Higher marks sound higher.' : 'Playing ' + orderedTracks[activeNote]?.name}</p>
 
-      <main id="top">
-        <section className="hero">
-          <div className="eyebrow"><span className="live-dot"/> An audible data portrait</div>
-          <h1>Hear what Spotify<br/><span>remembers.</span></h1>
-          <p className="hero-copy">Fifty recent plays become fifty synthesized notes. Change the mappings to hear how the same listening history can tell different stories.</p>
-          <div className="hero-actions">
-            <button className="primary-button" onClick={togglePlayback}>{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}{playing ? 'Stop sonification' : 'Play sonification'}</button>
-            {mode === 'demo'
-              ? <button className="secondary-button" onClick={() => void loadSpotify(true)} disabled={loading || !spotifyClientId}><Headphones size={18}/>{loading ? 'Connecting…' : 'Connect Spotify'}</button>
-              : <button className="secondary-button" onClick={() => void loadSpotify()} disabled={loading}><RefreshCw size={18} className={loading ? 'spin' : ''}/>Refresh data</button>}
+              <fieldset className="controls" disabled={playing || loading}>
+                <Select label="Pitch" value={settings.pitch}
+                  options={[[recent ? 'time' : 'rank', recent ? 'Time of day' : 'Track rank'], ['duration', 'Track duration'], ['artist', 'Primary artist']]}
+                  onChange={(pitch) => recent ? setRecentSettings({ ...recentSettings, pitch }) : setTopPitch(pitch)} />
+                <Select label="Rhythm" value={settings.rhythm} disabled={!recent}
+                  options={recent ? [['gaps', 'Listening gaps'], ['even', 'Equal spacing']] : [['even', 'Equal spacing']]}
+                  onChange={(rhythm) => setRecentSettings({ ...recentSettings, rhythm })} />
+                <Select label="Timbre" value={settings.timbre}
+                  options={[...(recent ? [['context', 'Playback context'] as const] : []), ['single', 'Sine wave'], ['triangle', 'Triangle wave']]}
+                  onChange={(timbre) => recent ? setRecentSettings({ ...recentSettings, timbre }) : setTopTimbre(timbre)} />
+                <div className="bottom-controls">
+                  <label className="tempo"><span>Tempo <output>{settings.tempo} BPM</output></span>
+                    <input aria-label="Tempo" type="range" min="72" max="180" value={settings.tempo} onChange={(event) => setRecentSettings({ ...recentSettings, tempo: Number(event.target.value) })} />
+                  </label>
+                  <Select label="Key" value={String(settings.key)} options={keys.map((name, index) => [String(index), name + ' Dorian'])}
+                    onChange={(key) => setRecentSettings({ ...recentSettings, key: Number(key) })} />
+                </div>
+              </fieldset>
+            </section>
+
+            <section className="panel tracks-panel" aria-labelledby="tracks-heading">
+              <div className="panel-heading"><h2 id="tracks-heading">Songs</h2><span className="track-count">{tracks.length} {recent ? 'plays' : 'tracks'}</span></div>
+              <Select label="Listening view" value={range} options={ranges} onChange={(next) => void loadTracks(next)} disabled={loading} />
+              <p className="list-caption">{recent
+                ? 'Most recent first. Playback starts with the oldest play.'
+                : 'Playback starts with the highest-ranked song. This view has no play timestamps or contexts.'}</p>
+              {loading && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
+              {error && <p role="alert" className="error">{error}</p>}
+              {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}
+              <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'} aria-busy={loading}>
+                {tracks.map((track, index) => {
+                  const playbackIndex = recent ? tracks.length - 1 - index : index
+                  const active = activeNote === playbackIndex
+                  const midi = getMidi(playbackIndex, orderedTracks, settings)
+                  const note = keys[midi % 12] + (Math.floor(midi / 12) - 1)
+                  return (
+                    <li className={'track-row' + (active ? ' active' : '')} key={track.id} aria-current={active ? 'true' : undefined}>
+                      <span className="track-index">{index + 1}</span>
+                      <span className="track-cover">{track.image ? <img src={track.image} alt="" loading="lazy" /> : <Music2 size={16} />}</span>
+                      <span className="track-name">
+                        <strong>{track.name}</strong><span>{track.artists.join(', ')}</span>
+                        {track.playedAt && <time dateTime={track.playedAt}>{timeFormat.format(new Date(track.playedAt))}</time>}
+                      </span>
+                      <span className="track-detail"><strong>{note}</strong>{duration(track.durationMs)}</span>
+                    </li>
+                  )
+                })}
+              </ol>
+              <button className="text-button methods-link" onClick={() => navigate('methods')} disabled={loading}>Methods &amp; Conclusions <ArrowRight size={17} /></button>
+            </section>
           </div>
-          <p className="mode-note"><span className={mode === 'spotify' ? 'source spotify' : 'source'}>{mode === 'spotify' ? 'Live Spotify data' : 'Demo data'}</span>{mode === 'spotify' ? 'Only the 50 most recent plays are loaded into this browser.' : spotifyClientId ? 'Sign in with Spotify to hear your own listening history.' : 'Spotify sign-in is unavailable on this build. You can still play the demo.'}</p>
-          {error && <p className="error-message" role="alert">{error}</p>}
-          {isConnected && <button className="quiet-button" onClick={disconnect} disabled={loading}>Disconnect Spotify</button>}
-        </section>
-
-        <section className="instrument" aria-label="Sonification instrument">
-          <div className="instrument-heading">
-            <div><p className="section-label">Your listening window</p><h2>{tracks.length} plays across {stats.span}</h2></div>
-            <div className="play-status">{playing ? <><span className="equalizer"><i/><i/><i/><i/></span>Playing track {activeTrack === null ? '…' : tracks.length - activeTrack}</> : <><span className="idle-ring"/>Ready to play</>}</div>
-          </div>
-
-          <div className="timeline" aria-label="Fifty recent tracks, ordered newest to oldest">
-            {[...tracks].reverse().map((track, chronologicalIndex) => {
-              const originalIndex = tracks.length - 1 - chronologicalIndex
-              const hour = new Date(track.playedAt).getHours()
-              const height = 24 + ((track.durationMs / 1000) % 55)
-              return <button key={track.id} className={`note-bar ${activeTrack === originalIndex ? 'active' : ''}`} style={{ height, '--shade': String(18 + Math.round(hour / 24 * 55)) } as React.CSSProperties} title={`${track.name} — ${track.artists.join(', ')}`} onClick={() => setActiveTrack(originalIndex)} aria-label={`${track.name} by ${track.artists.join(', ')}`}/>
-            })}
-          </div>
-          <div className="timeline-axis"><span>Older</span><span>Playback order</span><span>Newer</span></div>
-
-          <div className="controls-grid">
-            <Control label="Pitch represents" value={settings.pitch} onChange={(pitch) => setSettings({...settings, pitch: pitch as SonificationSettings['pitch']})} options={[['time','Time of day'],['duration','Track duration'],['artist','Primary artist']]}/>
-            <Control label="Rhythm represents" value={settings.rhythm} onChange={(rhythm) => setSettings({...settings, rhythm: rhythm as SonificationSettings['rhythm']})} options={[['gaps','Listening gaps'],['even','Equal spacing']]}/>
-            <Control label="Timbre represents" value={settings.timbre} onChange={(timbre) => setSettings({...settings, timbre: timbre as SonificationSettings['timbre']})} options={[['context','Playback context'],['single','One neutral voice']]}/>
-            <label className="range-control"><span>Tempo <b>{settings.tempo} BPM</b></span><input type="range" min="72" max="180" value={settings.tempo} onChange={(event) => setSettings({...settings, tempo: Number(event.target.value)})}/></label>
-          </div>
-          <div className="mapping-note"><Sparkles size={17}/><p><strong>Current reading:</strong> {mappingDescription(settings)}</p></div>
-        </section>
-
-        <section className="stats-row">
-          <Stat icon={<Clock3/>} value={tracks.length} label="recent plays"/>
-          <Stat icon={<Headphones/>} value={stats.artists} label="distinct artists"/>
-          <Stat icon={<RefreshCw/>} value={stats.repeats} label="repeat listens"/>
-          <Stat icon={<BarChart3/>} value={stats.span} label="captured window"/>
-        </section>
-
-        <section className="recent-section">
-          <div className="section-intro"><div><p className="section-label">The source data</p><h2>Recent listening, translated</h2></div><p>Each row is one play and one note. Spotify provides the facts at left; the sound mapping at right is our interpretation.</p></div>
-          <div className="track-list">
-            {tracks.slice(0, 8).map((track, index) => <div className={`track-row ${activeTrack === index ? 'current' : ''}`} key={track.id}>
-              <div className="track-index">{String(index + 1).padStart(2,'0')}</div>
-              <div className="cover">{track.image ? <img src={track.image} alt=""/> : <Volume2 size={17}/>}</div>
-              <div className="track-title"><strong>{track.name}</strong><span>{track.artists.join(', ')}</span></div>
-              <div className="track-meta"><span>{formatTime(track.playedAt)}</span><span>{formatDuration(track.durationMs)}</span><span className="context-pill">{track.context}</span></div>
-              <div className="note-name">{noteLabel(track, tracks, settings)}</div>
-            </div>)}
-          </div>
-          <p className="list-footnote">Showing 8 of {tracks.length} plays. The full set is included in the sonification.</p>
-        </section>
-
-        <section className="method-section" id="method">
-          <div className="section-intro"><div><p className="section-label">Method</p><h2>Data becomes sound through choices.</h2></div><p>A sonification is not the data itself. Every scale, compression, and instrument makes some patterns clearer while pushing others into the background.</p></div>
-          <div className="method-grid">
-            <Method number="01" title="Collect" body="Request the 50 most recent tracks, their timestamps, durations, artists, and playback contexts from Spotify."/>
-            <Method number="02" title="Normalize" body="Fit unlike values—minutes, clock times, and names—onto a shared seven-note scale and a short timeline."/>
-            <Method number="03" title="Synthesize" body="Generate one new sound per play in the browser. No Spotify audio is copied, modified, or replayed."/>
-            <Method number="04" title="Compare" body="Change one mapping at a time and listen for clusters, repetition, long gaps, and shifts in routine."/>
-          </div>
-        </section>
-
-        <section className="limits-section" id="limits">
-          <div className="limits-copy"><p className="section-label light">The limits of representation</p><h2>The data knows <em>what</em> played.<br/>It doesn’t know <em>why.</em></h2><p>Spotify’s history can make behavior legible, but it cannot recover the lived circumstances behind a stream. A repeated track might signal obsession, background noise, a shared room, a sleep timer, or an accidental loop.</p></div>
-          <div className="limits-table">
-            <div className="limit-column"><h3><ShieldCheck size={18}/>Made available</h3><ul><li>Track and album</li><li>Artist credits</li><li>Playback timestamp</li><li>Track duration</li><li>Playback context type</li></ul></div>
-            <div className="limit-column missing"><h3><CircleHelp size={18}/>Still hidden</h3><ul><li>Reason for listening</li><li>Emotion or attention</li><li>Who chose the music</li><li>Physical surroundings</li><li>Personal meaning</li></ul></div>
-          </div>
-        </section>
-
-        <section className="sources"><div><p className="section-label">Sources & credit</p><h2>Built transparently.</h2></div><p>Data is retrieved through the Spotify Web API and transformed with the browser’s Web Audio API. The approach is informed by Matt Russo’s “Sonification 101” and class discussions of streaming, surveillance, and levels of representation. Spotify is a trademark of Spotify AB; this independent student project is not endorsed by Spotify.</p><div className="source-links"><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played" target="_blank">Spotify API reference <ExternalLink size={14}/></a><a href="https://medium.com/@astromattrusso/sonification-101-how-to-convert-data-into-music-with-python-71a6dd67751c" target="_blank">Sonification 101 <ExternalLink size={14}/></a></div></section>
-      </main>
-      <footer><span>Listening, Rendered</span><span>Music & Data · Final Project</span></footer>
-
+        </main>
+      )}
     </div>
   )
 }
 
-function Control({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: [string,string][] }) {
-  return <label className="select-control"><span>{label}</span><div><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select><ChevronDown size={15}/></div></label>
+function Select<Value extends string>({ label, options, value, onChange, disabled }: {
+  label: string
+  options: ReadonlyArray<readonly [Value, string]>
+  value: Value
+  onChange: (value: Value) => void
+  disabled?: boolean
+}) {
+  return (
+    <label className="select-field">
+      <span>{label}</span>
+      <span className="select-input">
+        <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as Value)}>
+          {options.map(([key, text]) => <option value={key} key={key}>{text}</option>)}
+        </select>
+        <ChevronDown size={16} aria-hidden="true" />
+      </span>
+    </label>
+  )
 }
 
-function Stat({ icon, value, label }: { icon: React.ReactNode; value: string | number; label: string }) { return <div className="stat"><span className="stat-icon">{icon}</span><strong>{value}</strong><span>{label}</span></div> }
-function Method({ number, title, body }: { number: string; title: string; body: string }) { return <article className="method-card"><span>{number}</span><h3>{title}</h3><p>{body}</p></article> }
-
-function mappingDescription(settings: SonificationSettings) {
-  const pitch = settings.pitch === 'time' ? 'Later times sound higher' : settings.pitch === 'duration' ? 'Longer tracks sound higher' : 'Each primary artist receives a pitch region'
-  const rhythm = settings.rhythm === 'gaps' ? 'real pauses are compressed into rhythmic space' : 'every play receives equal time'
-  const timbre = settings.timbre === 'context' ? 'different contexts use different wave shapes' : 'one sine voice removes context'
-  return `${pitch}; ${rhythm}; ${timbre}.`
-}
-
-function noteLabel(track: ListeningTrack, tracks: ListeningTrack[], settings: SonificationSettings) {
-  const values = settings.pitch === 'time' ? tracks.map(t => new Date(t.playedAt).getHours() * 60 + new Date(t.playedAt).getMinutes()) : settings.pitch === 'duration' ? tracks.map(t => t.durationMs) : [...new Set(tracks.map(t => t.artists[0]))].sort().map((_, i) => i)
-  const raw = settings.pitch === 'time' ? new Date(track.playedAt).getHours() * 60 + new Date(track.playedAt).getMinutes() : settings.pitch === 'duration' ? track.durationMs : [...new Set(tracks.map(t => t.artists[0]))].sort().indexOf(track.artists[0])
-  const normalized = (raw - Math.min(...values)) / Math.max(1, Math.max(...values) - Math.min(...values))
-  return ['C','D','E♭','F','G','A','B♭'][Math.round(normalized * 13) % 7] + (settings.octave + Math.floor(normalized * 2))
+function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
+  return (
+    <main className="methods">
+      <h1 className="page-title" ref={heading} tabIndex={-1}>Methods &amp; Conclusions</h1>
+      <section className="panel">
+        <h2>From listening data to sound</h2>
+        <p>Each play or ranked song becomes one synthesized note. The app uses track metadata and generates its own audio in the browser.</p>
+        <dl>
+          <dt>Pitch and key</dt><dd>Map time of day, track duration, primary artist, or Spotify rank to a pitch. The key transposes the Dorian scale.</dd>
+          <dt>Rhythm and tempo</dt><dd>Recent plays can preserve compressed gaps between timestamps. Ranked songs use equal spacing. Tempo controls playback speed, and longer tracks produce longer notes.</dd>
+          <dt>Timbre</dt><dd>Playback context can give recent plays different wave shapes. A single sine or triangle wave makes it easier to hear the pitch and rhythm mappings on their own.</dd>
+        </dl>
+      </section>
+      <section className="panel">
+        <h2>What the data can tell us</h2>
+        <p>Recent plays can reveal clusters or long pauses. Top songs reflect Spotify’s estimate of listening affinity over roughly four weeks, six months, or a year. They don’t provide play counts or the times and contexts of individual plays.</p>
+        <p>A repeated song could come from a favorite album, a shared speaker, or an accidental loop. The app makes parts of the listening record audible, while the reasons behind the record stay with the listener.</p>
+      </section>
+      <section className="panel">
+        <h2>Sources and credits</h2>
+        <p>Music 128: Music &amp; Data. The app draws on class discussions of streaming, surveillance, and levels of representation. Built with assistance from OpenAI Codex.</p>
+        <ul>
+          <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
+          <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks">Spotify Top Items</a></li>
+          <li><a href="https://medium.com/@astromattrusso/sonification-101-how-to-convert-data-into-music-with-python-71a6dd67751c">Matt Russo’s Sonification 101</a></li>
+        </ul>
+      </section>
+    </main>
+  )
 }
