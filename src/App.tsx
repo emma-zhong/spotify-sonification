@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, Headphones, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, type SonificationRun } from './sonifier'
+import { ledgerSteps, pitchNames, staffPitch } from './staff'
 import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, loadArtistGenres, spotifyClientId } from './spotify'
 import type { ListeningTrack, SonificationSettings, TrackRange } from './types'
 
@@ -11,7 +12,7 @@ const ranges: [TrackRange, string][] = [
   ['medium_term', 'Top songs · 6 months'],
   ['long_term', 'Top songs · 1 year'],
 ]
-const keys = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
+const keys = pitchNames
 const keyChoices = keys.flatMap((name, key) => (['major', 'minor'] as const).map((keyMode) => ({
   value: key + ':' + keyMode,
   label: name + ' ' + keyMode,
@@ -202,19 +203,9 @@ export default function App() {
                   {playing ? 'Stop' : 'Play'}
                 </button>
               </div>
-              <div className="visualization" aria-hidden="true">
-                {orderedTracks.map((track, index) => {
-                  const midi = getMidi(index, orderedTracks, settings)
-                  const position = (midi - (settings.octave + 1) * 12) / 46
-                  return (
-                    <div className="note-column" key={track.id}>
-                      <span className={activeNote === index ? 'playing' : ''} style={{ bottom: (10 + position * 80) + '%' }} />
-                    </div>
-                  )
-                })}
-              </div>
+              <PitchStaff pitches={orderedTracks.map((_, index) => getMidi(index, orderedTracks, settings))} activeNote={activeNote} />
               <div className="visualization-caption"><span>{recent ? 'Oldest play' : 'Highest ranked'}</span><span>{recent ? 'Newest play' : 'Lowest ranked'}</span></div>
-              <p className="play-status">{activeNote === null ? 'Each mark is one note. Higher marks sound higher.' : 'Playing ' + orderedTracks[activeNote]?.name}</p>
+              <p className="play-status">{activeNote === null ? 'Treble staff · lines E4, G4, B4, D5, F5 from bottom to top. Horizontal spacing shows play order.' : 'Playing ' + orderedTracks[activeNote]?.name}</p>
 
               <fieldset className="controls" disabled={playing || loading}>
                 <Select label="Pitch" value={settings.pitch}
@@ -264,7 +255,7 @@ export default function App() {
                   const playbackIndex = recent ? tracks.length - 1 - index : index
                   const active = activeNote === playbackIndex
                   const midi = getMidi(playbackIndex, orderedTracks, settings)
-                  const note = keys[midi % 12] + (Math.floor(midi / 12) - 1)
+                  const note = staffPitch(midi).label
                   return (
                     <li className={'track-row' + (active ? ' active' : '')} key={track.id} aria-current={active ? 'true' : undefined}>
                       <span className="track-index">{index + 1}</span>
@@ -284,6 +275,42 @@ export default function App() {
           </div>
         </main>
       )}
+    </div>
+  )
+}
+
+function PitchStaff({ pitches, activeNote }: { pitches: number[]; activeNote: number | null }) {
+  const scroll = useRef<HTMLDivElement>(null)
+  const width = Math.max(280, 52 + pitches.length * 24)
+  const y = (step: number) => 110 - step * 5
+
+  useEffect(() => {
+    if (activeNote === null || !scroll.current) return
+    const x = 49 + activeNote * 24
+    const box = scroll.current
+    if (x + 14 > box.scrollLeft + box.clientWidth || x - 14 < box.scrollLeft) {
+      box.scrollLeft = Math.max(0, x - box.clientWidth / 2)
+    }
+  }, [activeNote])
+
+  return (
+    <div className="staff-scroll" ref={scroll} tabIndex={0} aria-label="Scrollable treble staff">
+      <svg className="pitch-staff" width={width} height="164" role="img" aria-label="Pitches on a treble staff in playback order">
+        {[0, 2, 4, 6, 8].map((step) => <line className="staff-line" key={step} x1="10" x2={width - 10} y1={y(step)} y2={y(step)} />)}
+        <text className="staff-clef" x="12" y="107">𝄞</text>
+        {pitches.map((midi, index) => {
+          const { step, accidental, label } = staffPitch(midi)
+          const x = 49 + index * 24
+          return (
+            <g key={index} className={activeNote === index ? 'staff-note active' : 'staff-note'}>
+              <title>{label}</title>
+              {ledgerSteps(step).map((line) => <line className="ledger-line" key={line} x1={x - 8} x2={x + 8} y1={y(line)} y2={y(line)} />)}
+              {accidental && <text className="staff-accidental" x={x - 13} y={y(step) + 4}>{accidental}</text>}
+              <ellipse cx={x} cy={y(step)} rx="5.5" ry="3.7" transform={`rotate(-18 ${x} ${y(step)})`} />
+            </g>
+          )
+        })}
+      </svg>
     </div>
   )
 }

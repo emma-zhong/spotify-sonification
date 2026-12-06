@@ -87,29 +87,21 @@ h1, h2, p { margin: 0; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; min-height: 40px; }
 .panel h2 { font-size: 1.2rem; letter-spacing: -.035em; }
 .play-button { font-size: .875rem; min-width: 80px; min-height: 40px; padding: 8px 12px; }
-.visualization {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  height: 166px;
-  padding: 0 10px;
+.staff-scroll {
+  overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: repeating-linear-gradient(to bottom, var(--soft) 0, var(--soft) 32px, var(--line) 32px, var(--line) 33px);
+  background: var(--soft);
 }
 
-.note-column { flex: 1; min-width: 0; position: relative; }
-.note-column span {
-  position: absolute;
-  left: 50%;
-  width: min(100%, 12px);
-  height: 6px;
-  transform: translate(-50%, 50%);
-  border-radius: 4px;
-  background: #6e8d78;
-}
-
-.note-column span.playing { background: var(--green); box-shadow: 0 0 0 3px #b7e6c9; }
+.pitch-staff { display: block; }
+.staff-line { stroke: #8d9a91; }
+.ledger-line { stroke: currentColor; }
+.staff-note { color: var(--ink); fill: currentColor; }
+.staff-note.active { color: var(--green); }
+.staff-note.active ellipse { stroke: #92d9ae; stroke-width: 2; }
+.staff-clef { fill: var(--ink); font: 39px "Apple Symbols", "Segoe UI Symbol", serif; }
+.staff-accidental { font-size: 15px; }
 .visualization-caption { display: flex; justify-content: space-between; margin-top: 8px; }
 .visualization-caption, .play-status, .list-caption { font-size: .875rem; color: var(--muted); }
 .play-status { margin: 12px 0 0; }
@@ -151,5 +143,4 @@ h1, h2, p { margin: 0; }
 @media (max-width: 740px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .page-title { margin-top: 24px; }
-  .visualization { height: 140px; }
 }
