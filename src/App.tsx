@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Music2, Play, Square } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
@@ -137,6 +137,34 @@ export default function App() {
     }
   }
 
+  async function exportSpotifySample() {
+    stopPlayback()
+    setError('')
+    setLoading(true)
+    try {
+      const sampleData: Record<TrackRange, ListeningTrack[]> = {
+        recent: [], short_term: [], medium_term: [], long_term: [],
+      }
+      for (const [sampleRange] of ranges) {
+        sampleData[sampleRange] = await fetchSpotifyTracks(sampleRange)
+      }
+      const exportedAt = new Date().toISOString()
+      const blob = new Blob([JSON.stringify({ exportedAt, ...sampleData }, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `spotify-sample-data-${exportedAt.slice(0, 10)}.json`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not export Spotify sample data.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   function disconnect() {
     disconnectSpotify()
     setConnected(false)
@@ -216,7 +244,14 @@ export default function App() {
         <button className="text-button" onClick={() => navigate(screen === 'methods' ? 'workspace' : 'welcome')} disabled={loading}>
           <ArrowLeft size={17} />{screen === 'methods' ? 'Back to sonification' : 'Change data source'}
         </button>
-        <span className="source-label">{source === 'sample' ? 'Sample data' : 'Spotify data'}</span>
+        <div className="page-header-actions">
+          {source === 'spotify' && connected && screen === 'workspace' && (
+            <button className="text-button export-button" onClick={() => void exportSpotifySample()} disabled={loading}>
+              <Download size={16} />{loading ? 'Exporting…' : 'Export sample JSON'}
+            </button>
+          )}
+          <span className="source-label">{source === 'sample' ? 'Sample data' : 'Spotify data'}</span>
+        </div>
       </header>
       {screen === 'methods' ? <Methods heading={heading} /> : (
         <main>
