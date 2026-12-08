@@ -8,6 +8,7 @@ const waveByContext: Record<ListeningTrack['context'], OscillatorType> = {
   playlist: 'sine', album: 'triangle', artist: 'sawtooth', collection: 'square', unknown: 'sine',
 }
 const genreWaves: OscillatorType[] = ['triangle', 'sawtooth', 'square', 'sine']
+const artistDegreeOffsets = [-3, -2, -1, 1, 2, 3, 4]
 
 function normalize(value: number | undefined, values: number[]) {
   if (value === undefined) return 0.5
@@ -124,13 +125,43 @@ function scheduleTone(
 function getPhrase(index: number, tracks: ListeningTrack[], settings: SonificationSettings) {
   const root = getMidi(index, tracks, settings)
   const track = tracks[index]
-  const identity = `${track.artists[0] ?? ''}:${track.name}`
-  const hash = [...identity].reduce((value, char) => (value * 31 + char.codePointAt(0)!) % 4, 0)
-  const motifs = settings.keyMode === 'major'
-    ? [[0, 4, 7, 4], [0, 7, 4, 7], [0, 2, 7, 4], [0, 4, 9, 7]]
-    : [[0, 3, 7, 3], [0, 7, 3, 7], [0, 2, 7, 3], [0, 3, 8, 7]]
-  const intervals = motifs[hash]
-  return intervals.map((interval) => root + interval)
+  const offsets = [
+    0,
+    durationDegreeOffset(track.durationMs),
+    releaseYearDegreeOffset(track.releaseYear, tracks),
+    artistDegreeOffset(track.artists[0]),
+  ]
+  return offsets.map((offset) => addScaleDegrees(root, offset, settings))
+}
+
+function durationDegreeOffset(durationMs: number) {
+  if (durationMs < 150_000) return -2
+  if (durationMs < 210_000) return -1
+  if (durationMs < 270_000) return 1
+  return 2
+}
+
+function releaseYearDegreeOffset(releaseYear: number | undefined, tracks: ListeningTrack[]) {
+  if (releaseYear === undefined) return 0
+  const years = tracks.flatMap((track) => track.releaseYear === undefined ? [] : [track.releaseYear])
+  const newestYear = Math.max(...years)
+  return Math.max(-3, Math.min(3, releaseYear - newestYear + 3))
+}
+
+function artistDegreeOffset(artist?: string) {
+  if (!artist) return 0
+  const bucket = [...artist].reduce((value, char) => (value * 31 + char.codePointAt(0)!) % artistDegreeOffsets.length, 0)
+  return artistDegreeOffsets[bucket]
+}
+
+function addScaleDegrees(root: number, offset: number, settings: SonificationSettings) {
+  const scale = scales[settings.keyMode]
+  const relativePitchClass = ((root - settings.key) % 12 + 12) % 12
+  const rootDegree = Math.max(0, scale.indexOf(relativePitchClass))
+  const targetDegree = rootDegree + offset
+  const octaveShift = Math.floor(targetDegree / scale.length)
+  const scaleIndex = ((targetDegree % scale.length) + scale.length) % scale.length
+  return root - scale[rootDegree] + scale[scaleIndex] + 12 * octaveShift
 }
 
 export function getStarts(tracks: ListeningTrack[], settings: SonificationSettings, beat: number) {

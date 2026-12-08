@@ -529,7 +529,7 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       <h1 className="page-title" ref={heading} tabIndex={-1}>Methods &amp; Conclusions</h1>
       <section className="panel">
         <h2>From listening data to sound</h2>
-        <p>Each play or ranked song becomes a four-note motif, with a bass note underneath. Its root follows the selected pitch mapping, while a stable pattern based on the song and artist makes repeat plays recognizable. The app synthesizes this audio in the browser.</p>
+        <p>Each play or ranked song becomes a four-note motif, with a bass note underneath. The first note follows the selected pitch mapping; the next three encode track duration, exact release year relative to the newest release in the view, and primary artist. Scale-degree movement keeps every note in the selected key. The app synthesizes this audio in the browser.</p>
         <dl>
           <dt>Pitch and key</dt><dd>Map listening data to a note in the selected scale. Newer album releases sound higher in the release-year mapping. In the genre mapping, labels are assigned pitches in alphabetical order.</dd>
           <dt>Playback order</dt><dd>Choose how songs are sequenced without changing their positions in the visualization. Songs missing a value for the selected order play last.</dd>

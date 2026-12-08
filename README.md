@@ -22,13 +22,13 @@ In the workspace, select **Recently played** or **Top songs** for roughly four w
 
 ## Sonification mappings
 
-- One play or ranked track = a four-note phrase with a bass note. The phrase outlines a major or minor chord.
+- One play or ranked track = a four-note phrase with a bass note. The first note is the selected pitch root; the next three encode track duration, exact release year relative to the newest release in the view, and primary artist. Every note stays in the selected major or minor key.
 - In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs appear in a scatter plot of album or single release year versus Spotify rank. The plot positions stay fixed when playback order changes.
 - Pitch can represent time of day, track duration, primary artist, album release year, artist genre, or rank in a top-songs view.
 - Rhythm can preserve compressed gaps between listening events, use equal spacing, or leave more space after longer tracks.
 - Timbre can represent playback context, assign wave shapes by artist genre, or make longer tracks sound brighter. You can also choose a single sine or triangle wave.
 - Key selects a major or natural minor scale. Tempo changes playback speed.
-- Track duration controls note length.
+- Tempo controls note length. Track duration shapes the motif’s second note and can also affect phrase spacing or timbre through the corresponding controls.
 
 The app synthesizes new tones with the Web Audio API. It does not download, replay, or modify Spotify audio.
 
