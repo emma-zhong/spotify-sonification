@@ -108,14 +108,18 @@ h1, h2, p { margin: 0; }
 .clock-hand-hour { stroke-width: 4; }
 .clock-hand-minute { stroke-width: 2.5; }
 .clock-hand-pin { fill: var(--green); stroke: #fff; stroke-width: 1.5; }
-.clock-point { stroke-width: 1.5; transition: r 140ms ease, fill 140ms ease, filter 140ms ease; }
+.clock-point { fill: var(--marker-fill); stroke: var(--marker-stroke); stroke-width: 1.5; transition: r 140ms ease, fill 140ms ease, filter 140ms ease; }
+.period-am { --marker-fill: #81b7ed; --marker-stroke: #245d96; }
+.period-pm { --marker-fill: #f4ac62; --marker-stroke: #99501b; }
+.period-untimed { --marker-fill: #b7c0ba; --marker-stroke: #58665c; }
 .clock-hit-area { fill: transparent; stroke: transparent; cursor: pointer; pointer-events: all; }
 .clock-hit-area:focus { outline: none; }
 .clock-hit-area:focus-visible { stroke: var(--ink); stroke-width: 2; }
 .clock-mark:hover .clock-point, .clock-mark:focus-within .clock-point, .clock-point-active { r: 11px; filter: drop-shadow(0 0 5px #19734688); }
 .clock-mark:hover .clock-point, .clock-mark:focus-within .clock-point { animation: clock-pulse 850ms ease-in-out infinite alternate; }
 .clock-legend { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; color: var(--muted); font-size: .75rem; }
-.duration-gradient { width: min(46%, 150px); height: 8px; border-radius: 999px; background: linear-gradient(90deg, hsl(225 76% 55% / .7), hsl(130 76% 55% / .7), hsl(30 76% 55% / .7)); }
+.clock-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.clock-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--marker-fill); border: 1px solid var(--marker-stroke); }
 .clock-point-active { animation: clock-pulse 850ms ease-in-out infinite alternate; }
 @keyframes clock-pulse { from { r: 9px; opacity: .76; } to { r: 13px; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
