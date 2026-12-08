@@ -318,40 +318,56 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
   const durations = tracks.map((track) => track.durationMs)
   const minDuration = Math.min(...durations)
   const maxDuration = Math.max(...durations)
+  const hasTimestamps = tracks.some((track) => Number.isFinite(Date.parse(track.playedAt ?? '')))
+  const points = spreadClockPoints(tracks.map((track, index) => {
+    const parsed = Date.parse(track.playedAt ?? '')
+    const hasDate = Number.isFinite(parsed)
+    const date = hasDate ? new Date(parsed) : null
+    const hour = date ? date.getHours() % 12 + date.getMinutes() / 60 + date.getSeconds() / 3600 : index / Math.max(1, tracks.length) * 12
+    const angle = hour / 12 * Math.PI * 2 - Math.PI / 2
+    const day = date ? dateIndex.get(localDayKey(date)) ?? 0 : 0
+    const radius = dayKeys.length > 1 ? 72 + day / (dayKeys.length - 1) * 58 : 102
+    return { angle, radius, date }
+  }), center)
 
   return (
     <>
+      <div className="clock-meta"><strong>{tracks.length} {hasTimestamps ? 'plays' : 'tracks'}</strong><span>{hasTimestamps ? 'AM/PM shown on focus or hover' : 'Arranged by rank'}</span></div>
       <div className="clock-wrap">
         <svg className="listening-clock" viewBox={`0 0 ${width} ${width}`} role="group" aria-label="Listening clock. Hover or focus a circle to hear its musical phrase.">
-          {[54, 95, 136].map((radius) => <circle className="clock-ring" key={radius} cx={center} cy={center} r={radius} />)}
-          <line className="clock-axis" x1={center} x2={center} y1="42" y2="318" />
-          <line className="clock-axis" x1="42" x2="318" y1={center} y2={center} />
-          <text className="clock-label" x={center} y="20" textAnchor="middle">12</text>
-          <text className="clock-label" x="344" y={center + 4} textAnchor="middle">3</text>
-          <text className="clock-label" x={center} y="353" textAnchor="middle">6</text>
-          <text className="clock-label" x="16" y={center + 4} textAnchor="middle">9</text>
+          <circle className="clock-face" cx={center} cy={center} r="139" />
+          {[70, 100, 130].map((radius) => <circle className="clock-ring" key={radius} cx={center} cy={center} r={radius} />)}
+          {Array.from({ length: 60 }, (_, minute) => {
+            const angle = minute / 60 * Math.PI * 2 - Math.PI / 2
+            const major = minute % 5 === 0
+            const inner = major ? 130 : 134
+            const outer = 139
+            return <line className={major ? 'clock-tick clock-tick-major' : 'clock-tick'} key={minute}
+              x1={center + Math.cos(angle) * inner} y1={center + Math.sin(angle) * inner}
+              x2={center + Math.cos(angle) * outer} y2={center + Math.sin(angle) * outer} />
+          })}
+          {Array.from({ length: 12 }, (_, index) => {
+            const hour = index === 0 ? 12 : index
+            const angle = index / 12 * Math.PI * 2 - Math.PI / 2
+            return <text className="clock-label" key={hour}
+              x={center + Math.cos(angle) * 154} y={center + Math.sin(angle) * 154 + 4}
+              textAnchor="middle">{hour}</text>
+          })}
+          <line className="clock-hand clock-hand-hour" x1={center} y1={center} x2={center} y2={center - 45} />
+          <line className="clock-hand clock-hand-minute" x1={center} y1={center} x2={center} y2={center - 62} />
           {tracks.map((track, index) => {
-            const parsed = Date.parse(track.playedAt ?? '')
-            const hasDate = Number.isFinite(parsed)
-            const date = hasDate ? new Date(parsed) : null
-            const angle = hasDate
-              ? ((date!.getHours() + date!.getMinutes() / 60 + date!.getSeconds() / 3600) / 24) * Math.PI * 2 - Math.PI / 2
-              : (index / Math.max(1, tracks.length)) * Math.PI * 2 - Math.PI / 2
-            const day = hasDate ? dateIndex.get(localDayKey(date!)) ?? 0 : 0
-            const radius = dayKeys.length > 1 ? 68 + (day / (dayKeys.length - 1)) * 66 : 102
-            const x = center + Math.cos(angle) * radius
-            const y = center + Math.sin(angle) * radius
+            const { x, y } = points[index]
+            const date = points[index].date
             const normalized = (track.durationMs - minDuration) / Math.max(1, maxDuration - minDuration)
             const hue = 225 - normalized * 195
             const playbackIndex = orderedTracks.findIndex((item) => item.id === track.id)
             const active = activeNote === playbackIndex
             const color = `hsla(${hue}, 76%, 55%, .62)`
             return (
-              <g key={track.id}>
-                <circle className="clock-hit-area" cx={x} cy={y} r="14" />
+              <g className="clock-mark" key={track.id}>
                 <circle
-                  className={'clock-point' + (active || previewTrackId === track.id ? ' clock-point-active' : '')}
-                  cx={x} cy={y} r="8" fill={color} stroke={`hsl(${hue}, 72%, 43%)`}
+                  className="clock-hit-area"
+                  cx={x} cy={y} r="10"
                   role="button" tabIndex={0}
                   aria-label={`${track.name} by ${track.artists.join(', ')}, ${duration(track.durationMs)}${date ? `, ${timeFormat.format(date)}` : `, rank ${index + 1}`}. Hover or focus to hear phrase.`}
                   onMouseEnter={() => { onHoverTrack(track.id); onPreview(track) }}
@@ -362,11 +378,12 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
                 >
                   <title>{`${track.name} · ${track.artists.join(', ')} · ${duration(track.durationMs)}`}</title>
                 </circle>
+                <circle className={'clock-point' + (active || previewTrackId === track.id ? ' clock-point-active' : '')}
+                  cx={x} cy={y} r="7" fill={color} stroke={`hsl(${hue}, 72%, 43%)`} pointerEvents="none" />
               </g>
             )
           })}
-          <circle className="clock-hub" cx={center} cy={center} r="21" />
-          <text className="clock-hub-text" x={center} y={center + 4} textAnchor="middle">{tracks.length}</text>
+          <circle className="clock-hand-pin" cx={center} cy={center} r="4" />
         </svg>
       </div>
       <div className="clock-legend" aria-label="Track duration color legend">
@@ -374,6 +391,57 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
       </div>
     </>
   )
+}
+
+function spreadClockPoints(targets: { angle: number; radius: number; date: Date | null }[], center: number) {
+  const points = targets.map(({ angle, radius, date }) => ({
+    x: center + Math.cos(angle) * radius,
+    y: center + Math.sin(angle) * radius,
+    targetX: center + Math.cos(angle) * radius,
+    targetY: center + Math.sin(angle) * radius,
+    date,
+  }))
+
+  for (let iteration = 0; iteration < 110; iteration += 1) {
+    points.forEach((point) => {
+      point.x += (point.targetX - point.x) * 0.018
+      point.y += (point.targetY - point.y) * 0.018
+    })
+    for (let first = 0; first < points.length; first += 1) {
+      for (let second = first + 1; second < points.length; second += 1) {
+        const a = points[first]
+        const b = points[second]
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let distance = Math.hypot(dx, dy)
+        if (distance >= 23) continue
+        if (distance < 0.01) {
+          const angle = (first * 127.1 + second * 311.7) * Math.PI / 180
+          dx = Math.cos(angle)
+          dy = Math.sin(angle)
+          distance = 1
+        }
+        const push = (23 - distance) * 0.24
+        const offsetX = dx / distance * push
+        const offsetY = dy / distance * push
+        a.x -= offsetX
+        a.y -= offsetY
+        b.x += offsetX
+        b.y += offsetY
+      }
+    }
+    points.forEach((point) => {
+      const dx = point.x - center
+      const dy = point.y - center
+      const distance = Math.hypot(dx, dy)
+      const bounded = Math.max(62, Math.min(135, distance))
+      if (distance > 0) {
+        point.x = center + dx / distance * bounded
+        point.y = center + dy / distance * bounded
+      }
+    })
+  }
+  return points
 }
 
 function Select<Value extends string>({ label, options, value, onChange, disabled }: {

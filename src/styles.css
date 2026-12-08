@@ -87,6 +87,8 @@ h1, h2, p { margin: 0; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; min-height: 40px; }
 .panel h2 { font-size: 1.2rem; letter-spacing: -.035em; }
 .play-button { font-size: .875rem; min-width: 80px; min-height: 40px; padding: 8px 12px; }
+.clock-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 10px; color: var(--muted); font-size: .8125rem; }
+.clock-meta strong { color: var(--ink); font-size: .9375rem; }
 .clock-wrap {
   width: min(100%, 420px);
   margin: 0 auto;
@@ -97,23 +99,28 @@ h1, h2, p { margin: 0; }
 }
 
 .listening-clock { display: block; width: 100%; height: auto; }
-.clock-ring { fill: none; stroke: #d9e2db; stroke-width: 1; }
-.clock-axis { stroke: #dfe7e1; stroke-width: 1; stroke-dasharray: 3 5; }
-.clock-label { fill: var(--muted); font-size: 11px; font-weight: 600; }
-.clock-point { cursor: pointer; stroke-width: 1.5; transition: r 140ms ease, fill 140ms ease, filter 140ms ease; }
-.clock-point:hover, .clock-point:focus, .clock-point-active { r: 11px; filter: drop-shadow(0 0 5px #19734688); outline: none; }
-.clock-point:hover, .clock-point:focus { animation: clock-pulse 850ms ease-in-out infinite alternate; }
-.clock-point:focus-visible { stroke: var(--ink); stroke-width: 3; }
-.clock-hit-area { fill: transparent; pointer-events: none; }
-.clock-hub { fill: #fff; stroke: #d9e2db; stroke-width: 1; }
-.clock-hub-text { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.clock-face { fill: #fbfdfb; stroke: #aab8ae; stroke-width: 1.5; }
+.clock-ring { fill: none; stroke: #d9e2db; stroke-width: 1; stroke-dasharray: 2 4; }
+.clock-tick { stroke: #b8c5bc; stroke-width: 1; }
+.clock-tick-major { stroke: #69786e; stroke-width: 1.8; }
+.clock-label { fill: var(--ink); font-size: 11px; font-weight: 650; }
+.clock-hand { stroke: #6f7f74; stroke-linecap: round; }
+.clock-hand-hour { stroke-width: 4; }
+.clock-hand-minute { stroke-width: 2.5; }
+.clock-hand-pin { fill: var(--green); stroke: #fff; stroke-width: 1.5; }
+.clock-point { stroke-width: 1.5; transition: r 140ms ease, fill 140ms ease, filter 140ms ease; }
+.clock-hit-area { fill: transparent; stroke: transparent; cursor: pointer; pointer-events: all; }
+.clock-hit-area:focus { outline: none; }
+.clock-hit-area:focus-visible { stroke: var(--ink); stroke-width: 2; }
+.clock-mark:hover .clock-point, .clock-mark:focus-within .clock-point, .clock-point-active { r: 11px; filter: drop-shadow(0 0 5px #19734688); }
+.clock-mark:hover .clock-point, .clock-mark:focus-within .clock-point { animation: clock-pulse 850ms ease-in-out infinite alternate; }
 .clock-legend { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; color: var(--muted); font-size: .75rem; }
 .duration-gradient { width: min(46%, 150px); height: 8px; border-radius: 999px; background: linear-gradient(90deg, hsl(225 76% 55% / .7), hsl(130 76% 55% / .7), hsl(30 76% 55% / .7)); }
 .clock-point-active { animation: clock-pulse 850ms ease-in-out infinite alternate; }
 @keyframes clock-pulse { from { r: 9px; opacity: .76; } to { r: 13px; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .clock-point { transition: none; }
-  .clock-point:hover, .clock-point:focus, .clock-point-active { animation: none; r: 12px; }
+  .clock-mark:hover .clock-point, .clock-mark:focus-within .clock-point, .clock-point-active { animation: none; r: 12px; }
 }
 .visualization-caption { display: flex; justify-content: space-between; margin-top: 8px; }
 .visualization-caption, .play-status, .list-caption { font-size: .875rem; color: var(--muted); }
