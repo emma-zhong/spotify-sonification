@@ -145,7 +145,7 @@ export function getStarts(tracks: ListeningTrack[], settings: SonificationSettin
   }
   const dates = tracks.map((track) => Date.parse(track.playedAt ?? ''))
   if (dates.some((date) => !Number.isFinite(date))) return tracks.map((_, index) => index * beat * 2.2)
-  const gaps = dates.map((date, index) => index === 0 ? 0 : Math.max(0, date - dates[index - 1]))
+  const gaps = dates.map((date, index) => index === 0 ? 0 : Math.abs(date - dates[index - 1]))
   const maxGap = Math.max(...gaps, 1)
   let elapsed = 0
   return gaps.map((gap, index) => {
@@ -172,7 +172,7 @@ export function getMidi(index: number, tracks: ListeningTrack[], settings: Sonif
     const names = [...new Set(tracks.map((item) => item.artists[0]))].sort()
     normalized = names.indexOf(track.artists[0]) / Math.max(1, names.length - 1)
   } else {
-    normalized = 1 - index / Math.max(1, tracks.length - 1)
+    normalized = 1 - ((track.rank ?? index + 1) - 1) / Math.max(1, tracks.length - 1)
   }
   const degree = Math.min(20, Math.round(normalized * 20))
   const scale = scales[settings.keyMode]

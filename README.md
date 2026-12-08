@@ -18,12 +18,12 @@ Open the local URL Vite prints, usually `http://localhost:5173/`, to try the dem
 
 Visitors click **Connect Spotify** and approve the `user-read-recently-played` and `user-top-read` permissions in a Spotify popup. They can also choose **Use sample data** to try all four views without signing in.
 
-In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played uses individual play events. Top songs uses Spotify's affinity ranking and plays in rank order, with equal spacing by default. The samples use fictional rankings and metadata. Open **Methods & Conclusions** from the workspace to read how the app maps the data to sound.
+In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played defaults to oldest play first. Top songs defaults to Spotify rank order with equal spacing. Use **Playback order** to change the sequence. The samples use fictional rankings and metadata. Open **Methods & Conclusions** to read how the app maps the data to sound.
 
 ## Sonification mappings
 
 - One play or ranked track = a four-note phrase with a bass note. The phrase outlines a major or minor chord.
-- In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs appear in a scatter plot of album or single release year versus Spotify rank and play in rank order.
+- In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs appear in a scatter plot of album or single release year versus Spotify rank. The plot positions stay fixed when playback order changes.
 - Pitch can represent time of day, track duration, primary artist, album release year, artist genre, or rank in a top-songs view.
 - Rhythm can preserve compressed gaps between listening events, use equal spacing, or leave more space after longer tracks.
 - Timbre can represent playback context, assign wave shapes by artist genre, or make longer tracks sound brighter. You can also choose a single sine or triangle wave.

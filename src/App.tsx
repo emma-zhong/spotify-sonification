@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, Music2, Play, Square } from 'lucide
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
+import { orderTracks, type PlaybackOrder } from './playbackOrder'
 import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, spotifyClientId } from './spotify'
 import type { ListeningTrack, SonificationSettings, TrackRange } from './types'
 
@@ -44,6 +45,8 @@ export default function App() {
   const [topPitch, setTopPitch] = useState<SonificationSettings['pitch']>('rank')
   const [topRhythm, setTopRhythm] = useState<SonificationSettings['rhythm']>('even')
   const [topTimbre, setTopTimbre] = useState<SonificationSettings['timbre']>('single')
+  const [recentOrder, setRecentOrder] = useState<PlaybackOrder>('oldest')
+  const [topOrder, setTopOrder] = useState<PlaybackOrder>('rank')
 
   const recent = range === 'recent'
   const Visualization = recent ? ListeningClock : ReleaseYears
@@ -60,7 +63,15 @@ export default function App() {
       : selected.pitch,
     timbre: selected.timbre === 'genre' && !genreCount ? 'single' : selected.timbre,
   }
-  const orderedTracks = useMemo(() => recent ? [...tracks].reverse() : tracks, [recent, tracks])
+  const orderOptions: [PlaybackOrder, string][] = recent
+    ? [['oldest', 'Oldest play first'], ['newest', 'Newest play first'], ['time', 'Time of day played']]
+    : [['rank', 'Highest rank first']]
+  if (hasReleaseYear) orderOptions.push(['releaseYear', 'Earliest release year first'])
+  orderOptions.push(['shortest', 'Shortest track first'], ['longest', 'Longest track first'])
+  const selectedOrder = recent ? recentOrder : topOrder
+  const order = orderOptions.some(([value]) => value === selectedOrder) ? selectedOrder : orderOptions[0][0]
+  const orderedTracks = useMemo(() => orderTracks(tracks, order, recent), [tracks, order, recent])
+  const playbackIndexes = useMemo(() => new Map(orderedTracks.map((track, index) => [track.id, index])), [orderedTracks])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -213,7 +224,7 @@ export default function App() {
           <div className="workspace">
             <section className="panel" aria-labelledby="visualization-heading">
               <div className="panel-heading">
-                <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs: rank vs. release year'}</h2>
+                <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs'}</h2>
                 <button className="button primary play-button" onClick={togglePlayback} disabled={loading || !tracks.length}>
                   {playing ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
                   {playing ? 'Stop' : 'Play'}
@@ -237,6 +248,12 @@ export default function App() {
               })()}</p>
 
               <fieldset className="controls" disabled={playing || loading}>
+                <Select label="Playback order" value={order} options={orderOptions}
+                  onChange={(next) => {
+                    stopPlayback()
+                    if (recent) setRecentOrder(next)
+                    else setTopOrder(next)
+                  }} />
                 <Select label="Pitch" value={settings.pitch}
                   options={[[defaultPitch, recent ? 'Time of day' : 'Track rank'], ['duration', 'Track duration'], ['artist', 'Primary artist'],
                     ...(hasReleaseYear ? [['releaseYear', 'Album release year'] as const] : []),
@@ -267,14 +284,14 @@ export default function App() {
               <div className="panel-heading"><h2 id="tracks-heading">Songs</h2>{!recent && <span className="track-count">{tracks.length} tracks</span>}</div>
               <Select label="Listening view" value={range} options={ranges} onChange={(next) => void loadTracks(next)} disabled={loading} />
               <p className="list-caption">{recent
-                ? 'Most recent first. Playback starts with the oldest play.'
-                : 'Playback starts with the highest-ranked song. This view has no play timestamps or contexts.'}</p>
+                ? 'Listed from most recent to oldest.'
+                : 'Listed by Spotify rank. This view has no play timestamps or contexts.'}</p>
               {loading && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
               {error && <p role="alert" className="error">{error}</p>}
               {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}
               <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'} aria-busy={loading}>
                 {tracks.map((track, index) => {
-                  const playbackIndex = recent ? tracks.length - 1 - index : index
+                  const playbackIndex = playbackIndexes.get(track.id) ?? index
                   const active = activeNote === playbackIndex
                   const midi = getMidi(playbackIndex, orderedTracks, settings)
                   const note = staffPitch(midi).label
@@ -503,7 +520,8 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <p>Each play or ranked song becomes a four-note motif, with a bass note underneath. Its root follows the selected pitch mapping, while a stable pattern based on the song and artist makes repeat plays recognizable. The app synthesizes this audio in the browser.</p>
         <dl>
           <dt>Pitch and key</dt><dd>Map listening data to a note in the selected scale. Newer album releases sound higher in the release-year mapping. In the genre mapping, labels are assigned pitches in alphabetical order.</dd>
-          <dt>Rhythm and tempo</dt><dd>Phrase spacing follows the selected rhythm: even spacing, pauses based on the previous track’s duration, or compressed gaps between recent plays. Tempo sets the sequence speed.</dd>
+          <dt>Playback order</dt><dd>Choose how songs are sequenced without changing their positions in the visualization. Songs missing a value for the selected order play last.</dd>
+          <dt>Rhythm and tempo</dt><dd>Phrase spacing follows the selected rhythm: even spacing, pauses based on the previous track’s duration, or compressed time differences between consecutive songs in the chosen order. Tempo sets the sequence speed.</dd>
           <dt>Timbre</dt><dd>Choose one wave shape or vary the sound by playback context, artist genre, or track duration. Longer tracks sound brighter in the duration mapping. Genres share a small set of wave shapes.</dd>
         </dl>
       </section>

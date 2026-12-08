@@ -5,6 +5,7 @@ export type ListeningTrack = {
   artistGenre?: string
   album: string
   releaseYear?: number
+  rank?: number
   image?: string
   durationMs: number
   playedAt?: string
