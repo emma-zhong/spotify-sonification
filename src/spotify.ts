@@ -95,7 +95,7 @@ export function relaySpotifyCallback(): string | null {
     code: params.get('code'),
     error: params.get('error'),
   }, window.location.origin)
-  return 'Returning to Listening, Rendered…'
+  return 'Returning to the original tab. You can close this window now.'
 }
 
 async function exchangeCode(code: string, redirectUri: string, verifier: string) {

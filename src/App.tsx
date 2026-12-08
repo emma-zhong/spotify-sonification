@@ -195,7 +195,7 @@ export default function App() {
     return (
       <main className="welcome">
         <div className="welcome-content">
-          <h1 ref={heading} tabIndex={-1}>Spotify Data Sonification</h1>
+          <h1 ref={heading} tabIndex={-1}>Spotify Sonification</h1>
           <p>Turn your listening history into sound.</p>
           <div className="welcome-actions">
             <button className="button primary" onClick={() => void loadTracks('recent', true)} disabled={loading || !spotifyClientId}>
@@ -291,9 +291,6 @@ export default function App() {
             <section className="panel tracks-panel" aria-labelledby="tracks-heading">
               <div className="panel-heading"><h2 id="tracks-heading">Songs</h2>{!recent && <span className="track-count">{tracks.length} tracks</span>}</div>
               <Select label="Listening view" value={range} options={ranges} onChange={(next) => void loadTracks(next)} disabled={loading} />
-              <p className="list-caption">{recent
-                ? 'Listed from most recent to oldest.'
-                : 'Listed by Spotify rank. This view has no play timestamps or contexts.'}</p>
               {loading && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
               {error && <p role="alert" className="error">{error}</p>}
               {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}

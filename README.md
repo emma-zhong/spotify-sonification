@@ -1,4 +1,4 @@
-# Listening, Rendered
+# Spotify Sonification
 
 An interactive sonification of a Spotify listener's recent plays and top songs. Explore a listening clock, hover a track to hear its short synthesized phrase, or play the full sequence. Change the pitch, rhythm, and timbre mappings to hear how different choices change what stands out.
 
