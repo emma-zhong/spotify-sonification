@@ -213,7 +213,7 @@ export default function App() {
           <div className="workspace">
             <section className="panel" aria-labelledby="visualization-heading">
               <div className="panel-heading">
-                <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs by release year'}</h2>
+                <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs: rank vs. release year'}</h2>
                 <button className="button primary play-button" onClick={togglePlayback} disabled={loading || !tracks.length}>
                   {playing ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
                   {playing ? 'Stop' : 'Play'}
@@ -312,52 +312,51 @@ type VisualizationProps = {
 }
 
 function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onStopPreview, onHoverTrack }: VisualizationProps) {
-  const timeline = useRef<HTMLDivElement>(null)
-  const groups = new Map<number, ListeningTrack[]>()
-  for (const track of tracks) {
-    const year = track.releaseYear ?? Infinity
-    const group = groups.get(year)
-    if (group) group.push(track)
-    else groups.set(year, [track])
-  }
-  const activeTrackId = activeNote === null ? null : orderedTracks[activeNote]?.id
-
-  useEffect(() => {
-    const container = timeline.current
-    const active = container?.querySelector('.year-dot.active')
-    if (!container || !active) return
-    const bounds = container.getBoundingClientRect()
-    const dot = active.getBoundingClientRect()
-    if (dot.left < bounds.left || dot.right > bounds.right) {
-      container.scrollLeft += (dot.left + dot.right - bounds.left - bounds.right) / 2
-    }
-  }, [activeTrackId])
-
   if (!tracks.length) return <p className="list-caption">No songs to plot.</p>
 
+  const years = tracks.flatMap(({ releaseYear }) => releaseYear === undefined ? [] : [releaseYear])
+  const hasUnknown = years.length < tracks.length
+  const firstYear = Math.min(...years)
+  const lastYear = Math.max(...years)
+  const knownHeight = hasUnknown ? 78 : 100
+  const yearPosition = (year?: number) => {
+    if (year === undefined) return years.length ? 94 : 50
+    if (firstYear === lastYear) return knownHeight / 2
+    return (lastYear - year) / (lastYear - firstYear) * knownHeight
+  }
+  const rankPosition = (rank: number) => (rank - 1) / Math.max(1, tracks.length - 1) * 100
+  const yearTicks = years.length ? [...new Set([firstYear, Math.round((firstYear + lastYear) / 2), lastYear])] : []
+  const rankTicks = [...new Set([1, Math.ceil(tracks.length / 2), tracks.length])]
+  const activeTrackId = activeNote === null ? null : orderedTracks[activeNote]?.id
+
   return (
-    <div className="year-timeline" ref={timeline} aria-label="Songs grouped by release year" role="group">
-      {[...groups].sort(([a], [b]) => a - b).map(([year, songs]) => (
-        <section className="year-group" key={year}>
-          <h3>{Number.isFinite(year) ? year : 'Unknown year'}</h3>
-          <div className="year-dots">
-            {songs.map((song) => (
-              <button key={song.id} type="button"
-                className={'year-dot' + (song.id === activeTrackId ? ' active' : '')}
-                aria-current={song.id === activeTrackId ? 'true' : undefined}
-                aria-label={`${song.name} by ${song.artists.join(', ')}, ${song.releaseYear ?? 'unknown release year'}`}
-                title={song.name}
-                onMouseEnter={() => { onHoverTrack(song.id); onPreview(song) }}
-                onMouseLeave={() => { onHoverTrack(null); onStopPreview(song.id) }}
-                onFocus={() => { onHoverTrack(song.id); onPreview(song) }}
-                onBlur={() => { onHoverTrack(null); onStopPreview(song.id) }}
-                onClick={() => onPreview(song)}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
+    <figure className="rank-year-chart" aria-label="Top songs with Spotify rank on the horizontal axis and release year on the vertical axis">
+      <div className="rank-year-y-label">Release year</div>
+      <div className="rank-year-plot">
+        {yearTicks.map((year) => (
+          <div className="rank-gridline" key={year} style={{ top: yearPosition(year) + '%' }} aria-hidden="true"><span>{year}</span></div>
+        ))}
+        {hasUnknown && <div className="rank-gridline" style={{ top: yearPosition() + '%' }} aria-hidden="true"><span>Unknown</span></div>}
+        {tracks.map((song, index) => (
+          <button key={song.id} type="button"
+            className={'year-dot' + (song.id === activeTrackId ? ' active' : '')}
+            style={{ left: rankPosition(index + 1) + '%', top: yearPosition(song.releaseYear) + '%', width: Math.min(100 / tracks.length, 8) + '%' }}
+            aria-current={song.id === activeTrackId ? 'true' : undefined}
+            aria-label={`Rank ${index + 1}: ${song.name} by ${song.artists.join(', ')}, ${song.releaseYear ?? 'unknown release year'}`}
+            title={`#${index + 1} · ${song.name} · ${song.releaseYear ?? 'Unknown year'}`}
+            onMouseEnter={() => { onHoverTrack(song.id); onPreview(song) }}
+            onMouseLeave={() => { onHoverTrack(null); onStopPreview(song.id) }}
+            onFocus={() => { onHoverTrack(song.id); onPreview(song) }}
+            onBlur={() => { onHoverTrack(null); onStopPreview(song.id) }}
+            onClick={() => onPreview(song)}
+          />
+        ))}
+        <div className="rank-year-ticks" aria-hidden="true">
+          {rankTicks.map((rank) => <span key={rank} style={{ left: rankPosition(rank) + '%' }}>{rank}</span>)}
+        </div>
+      </div>
+      <figcaption>Spotify rank</figcaption>
+    </figure>
   )
 }
 
