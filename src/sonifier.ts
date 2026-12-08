@@ -46,28 +46,20 @@ export function playSonification(
   const secondsPerBeat = 60 / settings.tempo
   const starts = getStarts(tracks, settings, secondsPerBeat)
   const durations = tracks.map((track) => track.durationMs)
-  const totalDuration = (starts.at(-1) ?? 0) + 1.4
+  const phraseBeats = 2
+  const totalDuration = (starts.at(-1) ?? 0) + phraseBeats * secondsPerBeat + 0.35
   const timers: number[] = []
   const firstStart = context.currentTime + 0.08
 
   tracks.forEach((track, index) => {
     const start = firstStart + starts[index]
-    const noteLength = Math.min(0.72, 0.18 + (track.durationMs / 600_000)) * secondsPerBeat * 1.7
-    const midi = getMidi(index, tracks, settings)
-    const oscillator = context.createOscillator()
-    const gain = context.createGain()
-    const filter = context.createBiquadFilter()
     const { wave, cutoff } = getVoice(track, durations, settings.timbre)
-    oscillator.type = wave
-    oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12)
-    filter.type = 'lowpass'
-    filter.frequency.value = cutoff
-    gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.025)
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + noteLength)
-    oscillator.connect(filter).connect(gain).connect(master)
-    oscillator.start(start)
-    oscillator.stop(start + noteLength + 0.03)
+    const phrase = getPhrase(index, tracks, settings)
+    const noteLength = secondsPerBeat * 0.42
+    phrase.forEach((midi, noteIndex) => {
+      scheduleTone(context, master, midi, start + noteIndex * secondsPerBeat * 0.5, noteLength, wave, cutoff, noteIndex === 0 ? 0.18 : 0.13)
+    })
+    scheduleTone(context, master, phrase[0] - 12, start, secondsPerBeat * 1.5, 'sine', 900, 0.055)
     timers.push(window.setTimeout(() => onNote(index), Math.max(0, (start - context.currentTime) * 1000)))
   })
   timers.push(window.setTimeout(() => { onEnd(); void context.close() }, totalDuration * 1000))
@@ -77,23 +69,87 @@ export function playSonification(
   }
 }
 
+export function playTrackPhrase(
+  trackIndex: number,
+  tracks: ListeningTrack[],
+  settings: SonificationSettings,
+  onEnd: () => void,
+): SonificationRun {
+  const context = new AudioContext()
+  const master = context.createGain()
+  const compressor = context.createDynamicsCompressor()
+  master.gain.value = 0.24
+  master.connect(compressor).connect(context.destination)
+  const track = tracks[trackIndex]
+  const { wave, cutoff } = getVoice(track, tracks.map((item) => item.durationMs), settings.timbre)
+  const beat = 60 / settings.tempo
+  const phrase = getPhrase(trackIndex, tracks, settings)
+  phrase.forEach((midi, noteIndex) => {
+    scheduleTone(context, master, midi, context.currentTime + 0.06 + noteIndex * beat * 0.5, beat * 0.42, wave, cutoff, noteIndex === 0 ? 0.18 : 0.13)
+  })
+  scheduleTone(context, master, phrase[0] - 12, context.currentTime + 0.06, beat * 1.5, 'sine', 900, 0.055)
+  const totalDuration = beat * 2 + 0.2
+  const timer = window.setTimeout(() => { onEnd(); void context.close() }, totalDuration * 1000)
+  return {
+    duration: totalDuration,
+    stop: () => { window.clearTimeout(timer); void context.close(); onEnd() },
+  }
+}
+
+function scheduleTone(
+  context: AudioContext,
+  destination: AudioNode,
+  midi: number,
+  start: number,
+  noteLength: number,
+  wave: OscillatorType,
+  cutoff: number,
+  volume: number,
+) {
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  const filter = context.createBiquadFilter()
+  oscillator.type = wave
+  oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12)
+  filter.type = 'lowpass'
+  filter.frequency.value = cutoff
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.025)
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + noteLength)
+  oscillator.connect(filter).connect(gain).connect(destination)
+  oscillator.start(start)
+  oscillator.stop(start + noteLength + 0.03)
+}
+
+function getPhrase(index: number, tracks: ListeningTrack[], settings: SonificationSettings) {
+  const root = getMidi(index, tracks, settings)
+  const track = tracks[index]
+  const identity = `${track.artists[0] ?? ''}:${track.name}`
+  const hash = [...identity].reduce((value, char) => (value * 31 + char.codePointAt(0)!) % 4, 0)
+  const motifs = settings.keyMode === 'major'
+    ? [[0, 4, 7, 4], [0, 7, 4, 7], [0, 2, 7, 4], [0, 4, 9, 7]]
+    : [[0, 3, 7, 3], [0, 7, 3, 7], [0, 2, 7, 3], [0, 3, 8, 7]]
+  const intervals = motifs[hash]
+  return intervals.map((interval) => root + interval)
+}
+
 export function getStarts(tracks: ListeningTrack[], settings: SonificationSettings, beat: number) {
-  if (settings.rhythm === 'even') return tracks.map((_, index) => index * beat * 0.42)
+  if (settings.rhythm === 'even') return tracks.map((_, index) => index * beat * 2.2)
   if (settings.rhythm === 'duration') {
     const durations = tracks.map((track) => track.durationMs)
     let elapsed = 0
     return durations.map((_, index) => {
-      if (index > 0) elapsed += beat * (0.28 + 0.8 * normalize(durations[index - 1], durations))
+      if (index > 0) elapsed += beat * (2.05 + 0.5 * normalize(durations[index - 1], durations))
       return elapsed
     })
   }
   const dates = tracks.map((track) => Date.parse(track.playedAt ?? ''))
-  if (dates.some((date) => !Number.isFinite(date))) return tracks.map((_, index) => index * beat * 0.42)
+  if (dates.some((date) => !Number.isFinite(date))) return tracks.map((_, index) => index * beat * 2.2)
   const gaps = dates.map((date, index) => index === 0 ? 0 : Math.max(0, date - dates[index - 1]))
   const maxGap = Math.max(...gaps, 1)
   let elapsed = 0
   return gaps.map((gap, index) => {
-    if (index > 0) elapsed += beat * (0.22 + 1.5 * Math.sqrt(gap / maxGap))
+    if (index > 0) elapsed += beat * (2.05 + 0.55 * Math.sqrt(gap / maxGap))
     return elapsed
   })
 }

@@ -137,7 +137,7 @@ export function disconnectSpotify() { localStorage.removeItem(TOKEN_KEY) }
 type SpotifyTrack = {
   id: string
   name: string
-  artists: { id?: string; name: string }[]
+  artists: { name: string }[]
   album: { name: string; images?: { url: string }[]; release_date?: string }
   duration_ms: number
 }
@@ -190,47 +190,12 @@ function toListeningTrack(track: SpotifyTrack): ListeningTrack {
     id: track.id,
     name: track.name,
     artists: track.artists.map((artist) => artist.name),
-    primaryArtistId: track.artists[0]?.id,
     album: track.album.name,
     releaseYear: releaseYear > 0 ? releaseYear : undefined,
     image: track.album.images?.[2]?.url ?? track.album.images?.[0]?.url,
     durationMs: track.duration_ms,
     context: 'unknown',
   }
-}
-
-// Store catalog labels for this browser session, including artists with no assigned genre.
-const artistGenres = new Map<string, string | undefined>()
-
-export async function loadArtistGenres(tracks: ListeningTrack[]): Promise<ListeningTrack[]> {
-  const ids = [...new Set(tracks.flatMap(({ primaryArtistId }) => primaryArtistId ? [primaryArtistId] : []))]
-  const pending = ids.filter((id) => !artistGenres.has(id))
-  if (pending.length) {
-    const accessToken = await getAccessToken()
-    let stop = false
-
-    // Development Mode requires individual artist lookups. Keep each batch small.
-    for (let start = 0; start < pending.length && !stop; start += 4) {
-      await Promise.all(pending.slice(start, start + 4).map(async (id) => {
-        try {
-          const response = await fetch(`https://api.spotify.com/v1/artists/${encodeURIComponent(id)}`, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-            signal: AbortSignal.timeout(5_000),
-          })
-          if (response.status === 401 || response.status === 403 || response.status === 429) stop = true
-          if (!response.ok) return
-          const { genres }: { genres?: string[] } = await response.json()
-          artistGenres.set(id, genres?.map((genre) => genre.trim()).find(Boolean))
-        } catch {
-          stop = true
-        }
-      }))
-    }
-  }
-
-  return tracks.map((track) => track.primaryArtistId
-    ? { ...track, artistGenre: artistGenres.get(track.primaryArtistId) }
-    : track)
 }
 
 function parseContext(type?: string): ListeningTrack['context'] {

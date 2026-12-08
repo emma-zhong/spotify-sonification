@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, Headphones, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
-import { getMidi, playSonification, type SonificationRun } from './sonifier'
-import { ledgerSteps, pitchNames, staffPitch } from './staff'
-import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, loadArtistGenres, spotifyClientId } from './spotify'
+import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
+import { pitchNames, staffPitch } from './staff'
+import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, spotifyClientId } from './spotify'
 import type { ListeningTrack, SonificationSettings, TrackRange } from './types'
 
 const ranges: [TrackRange, string][] = [
@@ -21,6 +21,7 @@ const keyChoices = keys.flatMap((name, key) => (['major', 'minor'] as const).map
 })))
 const duration = (ms: number) => Math.floor(ms / 60_000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0')
 const timeFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const localDayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 export default function App() {
   const [screen, setScreen] = useState<'welcome' | 'workspace' | 'methods'>('welcome')
@@ -30,9 +31,10 @@ export default function App() {
   const [tracks, setTracks] = useState(demoTracks)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [genreStatus, setGenreStatus] = useState<'idle' | 'loading' | 'loaded'>('idle')
   const [playing, setPlaying] = useState(false)
   const [activeNote, setActiveNote] = useState<number | null>(null)
+  const [previewTrackId, setPreviewTrackId] = useState<string | null>(null)
+  const [hoverTrackId, setHoverTrackId] = useState<string | null>(null)
   const playback = useRef<SonificationRun | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const trackList = useRef<HTMLOListElement>(null)
@@ -110,7 +112,6 @@ export default function App() {
       }
       const result = await fetchSpotifyTracks(nextRange)
       setTracks(result)
-      setGenreStatus('idle')
       setRange(nextRange)
       trackList.current?.scrollTo(0, 0)
       if (connect) {
@@ -119,21 +120,6 @@ export default function App() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load Spotify tracks.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function enrichGenres() {
-    setLoading(true)
-    setGenreStatus('loading')
-    setError('')
-    try {
-      setTracks(await loadArtistGenres(tracks))
-      setGenreStatus('loaded')
-    } catch {
-      setGenreStatus('idle')
-      setError('Could not load artist genres. Try again or reconnect to Spotify.')
     } finally {
       setLoading(false)
     }
@@ -151,8 +137,10 @@ export default function App() {
       return
     }
     try {
+      playback.current?.stop()
       playback.current = playSonification(orderedTracks, settings, setActiveNote, () => {
         playback.current = null
+        setPreviewTrackId(null)
         setPlaying(false)
         setActiveNote(null)
       })
@@ -160,6 +148,34 @@ export default function App() {
     } catch {
       setError('Audio is unavailable in this browser.')
     }
+  }
+
+  function previewTrack(track: ListeningTrack) {
+    if (playing || loading) return
+    const index = orderedTracks.findIndex((item) => item.id === track.id)
+    if (index < 0 || previewTrackId === track.id) return
+    playback.current?.stop()
+    setPreviewTrackId(track.id)
+    setActiveNote(index)
+    try {
+      let run: SonificationRun
+      run = playTrackPhrase(index, orderedTracks, settings, () => {
+        if (playback.current !== run) return
+        playback.current = null
+        setPreviewTrackId(null)
+        setActiveNote(null)
+      })
+      playback.current = run
+    } catch {
+      setPreviewTrackId(null)
+      setActiveNote(null)
+      setError('Audio is unavailable in this browser.')
+    }
+  }
+
+  function stopPreview(trackId: string) {
+    if (previewTrackId !== trackId || playing) return
+    playback.current?.stop()
   }
 
   if (screen === 'welcome') {
@@ -203,9 +219,22 @@ export default function App() {
                   {playing ? 'Stop' : 'Play'}
                 </button>
               </div>
-              <PitchStaff pitches={orderedTracks.map((_, index) => getMidi(index, orderedTracks, settings))} activeNote={activeNote} />
-              <div className="visualization-caption"><span>{recent ? 'Oldest play' : 'Highest ranked'}</span><span>{recent ? 'Newest play' : 'Lowest ranked'}</span></div>
-              <p className="play-status">{activeNote === null ? 'Treble staff · lines E4, G4, B4, D5, F5 from bottom to top. Horizontal spacing shows play order.' : 'Playing ' + orderedTracks[activeNote]?.name}</p>
+              <ListeningClock
+                tracks={tracks}
+                orderedTracks={orderedTracks}
+                activeNote={activeNote}
+                previewTrackId={previewTrackId}
+                onPreview={previewTrack}
+                onStopPreview={stopPreview}
+                onHoverTrack={setHoverTrackId}
+              />
+              <p className="play-status" aria-live="polite">{(() => {
+                const activeTrack = activeNote === null ? undefined : orderedTracks[activeNote]
+                const hoveredTrack = hoverTrackId ? tracks.find((track) => track.id === hoverTrackId) : undefined
+                const shownTrack = playing ? activeTrack : hoveredTrack ?? activeTrack
+                if (shownTrack) return `♪ ${shownTrack.name} · ${shownTrack.artists.join(', ')}`
+                return recent ? 'Hover a circle to hear its four-note phrase. Angle shows time of day; rings show listening day.' : 'Hover a circle to hear its four-note phrase. Top songs have no play times, so they are arranged by rank.'
+              })()}</p>
 
               <fieldset className="controls" disabled={playing || loading}>
                 <Select label="Pitch" value={settings.pitch}
@@ -240,14 +269,7 @@ export default function App() {
               <p className="list-caption">{recent
                 ? 'Most recent first. Playback starts with the oldest play.'
                 : 'Playback starts with the highest-ranked song. This view has no play timestamps or contexts.'}</p>
-              {source === 'spotify' && tracks.some((track) => track.primaryArtistId) && genreStatus !== 'loaded' &&
-                <button className="text-button" onClick={() => void enrichGenres()} disabled={loading || playing}>
-                  {genreStatus === 'loading' ? 'Loading artist genres…' : 'Load artist genres'}
-                </button>}
-              {genreStatus === 'loaded' && <p role="status" className="list-caption">
-                {genreCount ? `Artist genres available for ${genreCount} of ${tracks.length} entries.` : 'Spotify did not return artist genres for these songs.'}
-              </p>}
-              {loading && genreStatus !== 'loading' && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
+              {loading && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
               {error && <p role="alert" className="error">{error}</p>}
               {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}
               <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'} aria-busy={loading}>
@@ -279,39 +301,78 @@ export default function App() {
   )
 }
 
-function PitchStaff({ pitches, activeNote }: { pitches: number[]; activeNote: number | null }) {
-  const scroll = useRef<HTMLDivElement>(null)
-  const width = Math.max(280, 52 + pitches.length * 24)
-  const y = (step: number) => 110 - step * 5
-
-  useEffect(() => {
-    if (activeNote === null || !scroll.current) return
-    const x = 49 + activeNote * 24
-    const box = scroll.current
-    if (x + 14 > box.scrollLeft + box.clientWidth || x - 14 < box.scrollLeft) {
-      box.scrollLeft = Math.max(0, x - box.clientWidth / 2)
-    }
-  }, [activeNote])
+function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onPreview, onStopPreview, onHoverTrack }: {
+  tracks: ListeningTrack[]
+  orderedTracks: ListeningTrack[]
+  activeNote: number | null
+  previewTrackId: string | null
+  onPreview: (track: ListeningTrack) => void
+  onStopPreview: (trackId: string) => void
+  onHoverTrack: (trackId: string | null) => void
+}) {
+  const width = 360
+  const center = width / 2
+  const dated = tracks.map((track) => Date.parse(track.playedAt ?? '')).filter(Number.isFinite)
+  const dayKeys = [...new Set(dated.map((date) => localDayKey(new Date(date))))].sort()
+  const dateIndex = new Map(dayKeys.map((day, index) => [day, index]))
+  const durations = tracks.map((track) => track.durationMs)
+  const minDuration = Math.min(...durations)
+  const maxDuration = Math.max(...durations)
 
   return (
-    <div className="staff-scroll" ref={scroll} tabIndex={0} aria-label="Scrollable treble staff">
-      <svg className="pitch-staff" width={width} height="164" role="img" aria-label="Pitches on a treble staff in playback order">
-        {[0, 2, 4, 6, 8].map((step) => <line className="staff-line" key={step} x1="10" x2={width - 10} y1={y(step)} y2={y(step)} />)}
-        <text className="staff-clef" x="12" y="107">𝄞</text>
-        {pitches.map((midi, index) => {
-          const { step, accidental, label } = staffPitch(midi)
-          const x = 49 + index * 24
-          return (
-            <g key={index} className={activeNote === index ? 'staff-note active' : 'staff-note'}>
-              <title>{label}</title>
-              {ledgerSteps(step).map((line) => <line className="ledger-line" key={line} x1={x - 8} x2={x + 8} y1={y(line)} y2={y(line)} />)}
-              {accidental && <text className="staff-accidental" x={x - 13} y={y(step) + 4}>{accidental}</text>}
-              <ellipse cx={x} cy={y(step)} rx="5.5" ry="3.7" transform={`rotate(-18 ${x} ${y(step)})`} />
-            </g>
-          )
-        })}
-      </svg>
-    </div>
+    <>
+      <div className="clock-wrap">
+        <svg className="listening-clock" viewBox={`0 0 ${width} ${width}`} role="group" aria-label="Listening clock. Hover or focus a circle to hear its musical phrase.">
+          {[54, 95, 136].map((radius) => <circle className="clock-ring" key={radius} cx={center} cy={center} r={radius} />)}
+          <line className="clock-axis" x1={center} x2={center} y1="42" y2="318" />
+          <line className="clock-axis" x1="42" x2="318" y1={center} y2={center} />
+          <text className="clock-label" x={center} y="20" textAnchor="middle">12</text>
+          <text className="clock-label" x="344" y={center + 4} textAnchor="middle">3</text>
+          <text className="clock-label" x={center} y="353" textAnchor="middle">6</text>
+          <text className="clock-label" x="16" y={center + 4} textAnchor="middle">9</text>
+          {tracks.map((track, index) => {
+            const parsed = Date.parse(track.playedAt ?? '')
+            const hasDate = Number.isFinite(parsed)
+            const date = hasDate ? new Date(parsed) : null
+            const angle = hasDate
+              ? ((date!.getHours() + date!.getMinutes() / 60 + date!.getSeconds() / 3600) / 24) * Math.PI * 2 - Math.PI / 2
+              : (index / Math.max(1, tracks.length)) * Math.PI * 2 - Math.PI / 2
+            const day = hasDate ? dateIndex.get(localDayKey(date!)) ?? 0 : 0
+            const radius = dayKeys.length > 1 ? 68 + (day / (dayKeys.length - 1)) * 66 : 102
+            const x = center + Math.cos(angle) * radius
+            const y = center + Math.sin(angle) * radius
+            const normalized = (track.durationMs - minDuration) / Math.max(1, maxDuration - minDuration)
+            const hue = 225 - normalized * 195
+            const playbackIndex = orderedTracks.findIndex((item) => item.id === track.id)
+            const active = activeNote === playbackIndex
+            const color = `hsla(${hue}, 76%, 55%, .62)`
+            return (
+              <g key={track.id}>
+                <circle className="clock-hit-area" cx={x} cy={y} r="14" />
+                <circle
+                  className={'clock-point' + (active || previewTrackId === track.id ? ' clock-point-active' : '')}
+                  cx={x} cy={y} r="8" fill={color} stroke={`hsl(${hue}, 72%, 43%)`}
+                  role="button" tabIndex={0}
+                  aria-label={`${track.name} by ${track.artists.join(', ')}, ${duration(track.durationMs)}${date ? `, ${timeFormat.format(date)}` : `, rank ${index + 1}`}. Hover or focus to hear phrase.`}
+                  onMouseEnter={() => { onHoverTrack(track.id); onPreview(track) }}
+                  onMouseLeave={() => { onHoverTrack(null); onStopPreview(track.id) }}
+                  onFocus={() => { onHoverTrack(track.id); onPreview(track) }}
+                  onBlur={() => { onHoverTrack(null); onStopPreview(track.id) }}
+                  onClick={() => onPreview(track)}
+                >
+                  <title>{`${track.name} · ${track.artists.join(', ')} · ${duration(track.durationMs)}`}</title>
+                </circle>
+              </g>
+            )
+          })}
+          <circle className="clock-hub" cx={center} cy={center} r="21" />
+          <text className="clock-hub-text" x={center} y={center + 4} textAnchor="middle">{tracks.length}</text>
+        </svg>
+      </div>
+      <div className="clock-legend" aria-label="Track duration color legend">
+        <span>Short</span><span className="duration-gradient" /><span>Long</span>
+      </div>
+    </>
   )
 }
 
@@ -341,17 +402,17 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       <h1 className="page-title" ref={heading} tabIndex={-1}>Methods &amp; Conclusions</h1>
       <section className="panel">
         <h2>From listening data to sound</h2>
-        <p>Each play or ranked song becomes one synthesized note. The app uses track metadata and generates its own audio in the browser.</p>
+        <p>Each play or ranked song becomes a four-note motif, with a bass note underneath. Its root follows the selected pitch mapping, while a stable pattern based on the song and artist makes repeat plays recognizable. The app synthesizes this audio in the browser.</p>
         <dl>
           <dt>Pitch and key</dt><dd>Map listening data to a note in the selected scale. Newer album releases sound higher in the release-year mapping. In the genre mapping, labels are assigned pitches in alphabetical order.</dd>
-          <dt>Rhythm and tempo</dt><dd>Choose equal spacing, gaps between recent plays, or track duration. Duration-based rhythm leaves more space after longer songs. The tempo slider sets the speed of the synthesized sequence.</dd>
+          <dt>Rhythm and tempo</dt><dd>Phrase spacing follows the selected rhythm: even spacing, pauses based on the previous track’s duration, or compressed gaps between recent plays. Tempo sets the sequence speed.</dd>
           <dt>Timbre</dt><dd>Choose one wave shape or vary the sound by playback context, artist genre, or track duration. Longer tracks sound brighter in the duration mapping. Genres share a small set of wave shapes.</dd>
         </dl>
       </section>
       <section className="panel">
         <h2>What the data can tell us</h2>
         <p>Recent plays can reveal clusters or long pauses. Top songs reflect Spotify’s estimate of listening affinity over roughly four weeks, six months, or a year. They don’t provide play counts or the times and contexts of individual plays.</p>
-        <p>Release year refers to the listed album or single. The genre label uses the first tag Spotify returns for the primary artist, so it can miss what makes a specific song distinctive. Missing years or genres use a middle-range pitch when mapped to pitch. Missing genres use a sine wave when mapped to timbre.</p>
+        <p>Release year refers to the listed album or single. Missing years use a middle-range pitch in the release-year mapping. Genre mappings use fictional artist labels in the sample data.</p>
         <p>Track BPM and danceability require Spotify’s restricted Audio Features endpoint.</p>
         <p>A repeated song could come from a favorite album, a shared speaker, or an accidental loop. The app makes parts of the listening record audible, while the reasons behind the record stay with the listener.</p>
       </section>
@@ -361,7 +422,6 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <ul>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks">Spotify Top Items</a></li>
-          <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-an-artist">Spotify Artist Metadata</a></li>
           <li><a href="https://medium.com/@astromattrusso/sonification-101-how-to-convert-data-into-music-with-python-71a6dd67751c">Matt Russo’s Sonification 101</a></li>
         </ul>
       </section>

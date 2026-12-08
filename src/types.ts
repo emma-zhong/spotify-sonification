@@ -2,7 +2,6 @@ export type ListeningTrack = {
   id: string
   name: string
   artists: string[]
-  primaryArtistId?: string
   artistGenre?: string
   album: string
   releaseYear?: number
