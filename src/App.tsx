@@ -264,7 +264,7 @@ export default function App() {
             </section>
 
             <section className="panel tracks-panel" aria-labelledby="tracks-heading">
-              <div className="panel-heading"><h2 id="tracks-heading">Songs</h2><span className="track-count">{tracks.length} {recent ? 'plays' : 'tracks'}</span></div>
+              <div className="panel-heading"><h2 id="tracks-heading">Songs</h2>{!recent && <span className="track-count">{tracks.length} tracks</span>}</div>
               <Select label="Listening view" value={range} options={ranges} onChange={(next) => void loadTracks(next)} disabled={loading} />
               <p className="list-caption">{recent
                 ? 'Most recent first. Playback starts with the oldest play.'
@@ -388,7 +388,7 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
 
   return (
     <>
-      <div className="clock-meta"><strong>{tracks.length} {hasTimestamps ? 'plays' : 'tracks'}</strong><span>{hasTimestamps ? 'Local play time' : 'Arranged by rank'}</span></div>
+      <div className="clock-meta">{!hasTimestamps && <strong>{tracks.length} tracks</strong>}<span>{hasTimestamps ? 'Local play time' : 'Arranged by rank'}</span></div>
       <div className="clock-wrap">
         <svg className="listening-clock" viewBox={`0 0 ${width} ${width}`} role="group" aria-label="Listening clock. Hover or focus a circle to hear its musical phrase.">
           <circle className="clock-face" cx={center} cy={center} r="139" />
