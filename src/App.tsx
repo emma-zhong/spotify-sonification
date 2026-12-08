@@ -72,6 +72,7 @@ export default function App() {
   const order = orderOptions.some(([value]) => value === selectedOrder) ? selectedOrder : orderOptions[0][0]
   const orderedTracks = useMemo(() => orderTracks(tracks, order, recent), [tracks, order, recent])
   const playbackIndexes = useMemo(() => new Map(orderedTracks.map((track, index) => [track.id, index])), [orderedTracks])
+  const playbackProgress = activeNote === null ? 0 : (activeNote + 1) / Math.max(1, orderedTracks.length) * 100
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -244,8 +245,15 @@ export default function App() {
                 const hoveredTrack = hoverTrackId ? tracks.find((track) => track.id === hoverTrackId) : undefined
                 const shownTrack = playing ? activeTrack : hoveredTrack ?? activeTrack
                 if (shownTrack) return `♪ ${shownTrack.name} · ${shownTrack.artists.join(', ')}${recent ? '' : ' · ' + (shownTrack.releaseYear ?? 'Unknown year')}`
-                return recent ? 'Hover or focus a circle to hear its phrase. The angle shows local play time.' : 'Hover or focus a dot to hear its phrase. Years refer to the listed album or single.'
+                return ''
               })()}</p>
+              <div className={'playback-progress' + (playing ? ' visible' : '')}
+                role={playing ? 'progressbar' : undefined} aria-hidden={!playing}
+                aria-label={playing ? 'Sonification playback progress' : undefined}
+                aria-valuemin={playing ? 0 : undefined} aria-valuemax={playing ? orderedTracks.length : undefined}
+                aria-valuenow={playing ? (activeNote ?? -1) + 1 : undefined}>
+                <span style={{ width: playbackProgress + '%' }} />
+              </div>
 
               <fieldset className="controls" disabled={playing || loading}>
                 <Select label="Playback order" value={order} options={orderOptions}
@@ -290,7 +298,14 @@ export default function App() {
               {error && <p role="alert" className="error">{error}</p>}
               {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}
               <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'} aria-busy={loading}>
-                {tracks.map((track, index) => {
+                {loading ? Array.from({ length: 6 }, (_, index) => (
+                  <li className="track-row skeleton-row" key={index} aria-hidden="true">
+                    <span className="skeleton skeleton-index" />
+                    <span className="skeleton skeleton-cover" />
+                    <span className="skeleton-copy"><i className="skeleton" /><i className="skeleton short" /></span>
+                    <span className="skeleton skeleton-detail" />
+                  </li>
+                )) : tracks.map((track, index) => {
                   const playbackIndex = playbackIndexes.get(track.id) ?? index
                   const active = activeNote === playbackIndex
                   const midi = getMidi(playbackIndex, orderedTracks, settings)
@@ -356,11 +371,11 @@ function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onStopPrev
         {hasUnknown && <div className="rank-gridline" style={{ top: yearPosition() + '%' }} aria-hidden="true"><span>Unknown</span></div>}
         {tracks.map((song, index) => (
           <button key={song.id} type="button"
-            className={'year-dot' + (song.id === activeTrackId ? ' active' : '')}
+            className={'year-dot' + (index < 4 ? ' tooltip-left' : index >= tracks.length - 4 ? ' tooltip-right' : '') + (song.id === activeTrackId ? ' active' : '')}
             style={{ left: rankPosition(index + 1) + '%', top: yearPosition(song.releaseYear) + '%', width: Math.min(100 / tracks.length, 8) + '%' }}
             aria-current={song.id === activeTrackId ? 'true' : undefined}
             aria-label={`Rank ${index + 1}: ${song.name} by ${song.artists.join(', ')}, ${song.releaseYear ?? 'unknown release year'}`}
-            title={`#${index + 1} · ${song.name} · ${song.releaseYear ?? 'Unknown year'}`}
+            data-tooltip={`#${index + 1} · ${song.name} · ${song.artists.join(', ')} · ${song.releaseYear ?? 'Unknown year'}`}
             onMouseEnter={() => { onHoverTrack(song.id); onPreview(song) }}
             onMouseLeave={() => { onHoverTrack(null); onStopPreview(song.id) }}
             onFocus={() => { onHoverTrack(song.id); onPreview(song) }}
@@ -405,7 +420,7 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
 
   return (
     <>
-      <div className="clock-meta">{!hasTimestamps && <strong>{tracks.length} tracks</strong>}<span>{hasTimestamps ? 'Local play time' : 'Arranged by rank'}</span></div>
+      {!hasTimestamps && <div className="clock-meta"><strong>{tracks.length} tracks</strong><span>Arranged by rank</span></div>}
       <div className="clock-wrap">
         <svg className="listening-clock" viewBox={`0 0 ${width} ${width}`} role="group" aria-label="Listening clock. Hover or focus a circle to hear its musical phrase.">
           <circle className="clock-face" cx={center} cy={center} r="139" />
