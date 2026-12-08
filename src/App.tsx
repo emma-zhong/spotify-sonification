@@ -46,6 +46,7 @@ export default function App() {
   const [topTimbre, setTopTimbre] = useState<SonificationSettings['timbre']>('single')
 
   const recent = range === 'recent'
+  const Visualization = recent ? ListeningClock : ReleaseYears
   const genreCount = tracks.filter((track) => track.artistGenre).length
   const hasReleaseYear = tracks.some((track) => track.releaseYear !== undefined)
   const defaultPitch = recent ? 'time' : 'rank'
@@ -212,13 +213,13 @@ export default function App() {
           <div className="workspace">
             <section className="panel" aria-labelledby="visualization-heading">
               <div className="panel-heading">
-                <h2 id="visualization-heading">Music visualization</h2>
+                <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs by release year'}</h2>
                 <button className="button primary play-button" onClick={togglePlayback} disabled={loading || !tracks.length}>
                   {playing ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
                   {playing ? 'Stop' : 'Play'}
                 </button>
               </div>
-              <ListeningClock
+              <Visualization
                 tracks={tracks}
                 orderedTracks={orderedTracks}
                 activeNote={activeNote}
@@ -231,8 +232,8 @@ export default function App() {
                 const activeTrack = activeNote === null ? undefined : orderedTracks[activeNote]
                 const hoveredTrack = hoverTrackId ? tracks.find((track) => track.id === hoverTrackId) : undefined
                 const shownTrack = playing ? activeTrack : hoveredTrack ?? activeTrack
-                if (shownTrack) return `♪ ${shownTrack.name} · ${shownTrack.artists.join(', ')}`
-                return recent ? 'Hover a circle to hear its four-note phrase. Angle shows time of day; rings show listening day.' : 'Hover a circle to hear its four-note phrase. Top songs have no play times, so they are arranged by rank.'
+                if (shownTrack) return `♪ ${shownTrack.name} · ${shownTrack.artists.join(', ')}${recent ? '' : ' · ' + (shownTrack.releaseYear ?? 'Unknown year')}`
+                return recent ? 'Hover or focus a circle to hear its phrase. The angle shows local play time.' : 'Hover or focus a dot to hear its phrase. Years refer to the listed album or single.'
               })()}</p>
 
               <fieldset className="controls" disabled={playing || loading}>
@@ -300,7 +301,7 @@ export default function App() {
   )
 }
 
-function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onPreview, onStopPreview, onHoverTrack }: {
+type VisualizationProps = {
   tracks: ListeningTrack[]
   orderedTracks: ListeningTrack[]
   activeNote: number | null
@@ -308,7 +309,59 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
   onPreview: (track: ListeningTrack) => void
   onStopPreview: (trackId: string) => void
   onHoverTrack: (trackId: string | null) => void
-}) {
+}
+
+function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onStopPreview, onHoverTrack }: VisualizationProps) {
+  const timeline = useRef<HTMLDivElement>(null)
+  const groups = new Map<number, ListeningTrack[]>()
+  for (const track of tracks) {
+    const year = track.releaseYear ?? Infinity
+    const group = groups.get(year)
+    if (group) group.push(track)
+    else groups.set(year, [track])
+  }
+  const activeTrackId = activeNote === null ? null : orderedTracks[activeNote]?.id
+
+  useEffect(() => {
+    const container = timeline.current
+    const active = container?.querySelector('.year-dot.active')
+    if (!container || !active) return
+    const bounds = container.getBoundingClientRect()
+    const dot = active.getBoundingClientRect()
+    if (dot.left < bounds.left || dot.right > bounds.right) {
+      container.scrollLeft += (dot.left + dot.right - bounds.left - bounds.right) / 2
+    }
+  }, [activeTrackId])
+
+  if (!tracks.length) return <p className="list-caption">No songs to plot.</p>
+
+  return (
+    <div className="year-timeline" ref={timeline} aria-label="Songs grouped by release year" role="group">
+      {[...groups].sort(([a], [b]) => a - b).map(([year, songs]) => (
+        <section className="year-group" key={year}>
+          <h3>{Number.isFinite(year) ? year : 'Unknown year'}</h3>
+          <div className="year-dots">
+            {songs.map((song) => (
+              <button key={song.id} type="button"
+                className={'year-dot' + (song.id === activeTrackId ? ' active' : '')}
+                aria-current={song.id === activeTrackId ? 'true' : undefined}
+                aria-label={`${song.name} by ${song.artists.join(', ')}, ${song.releaseYear ?? 'unknown release year'}`}
+                title={song.name}
+                onMouseEnter={() => { onHoverTrack(song.id); onPreview(song) }}
+                onMouseLeave={() => { onHoverTrack(null); onStopPreview(song.id) }}
+                onFocus={() => { onHoverTrack(song.id); onPreview(song) }}
+                onBlur={() => { onHoverTrack(null); onStopPreview(song.id) }}
+                onClick={() => onPreview(song)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onPreview, onStopPreview, onHoverTrack }: VisualizationProps) {
   const width = 360
   const center = width / 2
   const dated = tracks.map((track) => Date.parse(track.playedAt ?? '')).filter(Number.isFinite)

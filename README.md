@@ -23,7 +23,7 @@ In the workspace, select **Recently played** or **Top songs** for roughly four w
 ## Sonification mappings
 
 - One play or ranked track = a four-note phrase with a bass note. The phrase outlines a major or minor chord.
-- In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs without play timestamps are arranged by rank.
+- In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs are grouped by album or single release year in the visualization and still play in Spotify rank order.
 - Pitch can represent time of day, track duration, primary artist, album release year, artist genre, or rank in a top-songs view.
 - Rhythm can preserve compressed gaps between listening events, use equal spacing, or leave more space after longer tracks.
 - Timbre can represent playback context, assign wave shapes by artist genre, or make longer tracks sound brighter. You can also choose a single sine or triangle wave.
