@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Music2, Play, Square } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
@@ -40,11 +40,10 @@ export default function App() {
   const heading = useRef<HTMLHeadingElement>(null)
   const trackList = useRef<HTMLOListElement>(null)
   const [recentSettings, setRecentSettings] = useState<SonificationSettings>({
-    pitch: 'time', rhythm: 'gaps', timbre: 'context', tempo: 112, octave: 3, key: 0, keyMode: 'major',
+    pitch: 'time', rhythm: 'gaps', tempo: 112, octave: 3, key: 0, keyMode: 'major',
   })
   const [topPitch, setTopPitch] = useState<SonificationSettings['pitch']>('rank')
   const [topRhythm, setTopRhythm] = useState<SonificationSettings['rhythm']>('even')
-  const [topTimbre, setTopTimbre] = useState<SonificationSettings['timbre']>('single')
   const [recentOrder, setRecentOrder] = useState<PlaybackOrder>('oldest')
   const [topOrder, setTopOrder] = useState<PlaybackOrder>('rank')
 
@@ -54,14 +53,13 @@ export default function App() {
   const hasReleaseYear = tracks.some((track) => track.releaseYear !== undefined)
   const defaultPitch = recent ? 'time' : 'rank'
   const selected = recent ? recentSettings : {
-    ...recentSettings, pitch: topPitch, rhythm: topRhythm, timbre: topTimbre,
+    ...recentSettings, pitch: topPitch, rhythm: topRhythm,
   }
   const settings: SonificationSettings = {
     ...selected,
     pitch: (selected.pitch === 'genre' && !genreCount) || (selected.pitch === 'releaseYear' && !hasReleaseYear)
       ? defaultPitch
       : selected.pitch,
-    timbre: selected.timbre === 'genre' && !genreCount ? 'single' : selected.timbre,
   }
   const orderOptions: [PlaybackOrder, string][] = recent
     ? [['oldest', 'Oldest play first'], ['newest', 'Newest play first'], ['time', 'Time of day played']]
@@ -263,20 +261,16 @@ export default function App() {
                     else setTopOrder(next)
                   }} />
                 <Select label="Pitch" value={settings.pitch}
-                  options={[[defaultPitch, recent ? 'Time of day' : 'Track rank'], ['duration', 'Track duration'], ['artist', 'Primary artist'],
+                  options={[[defaultPitch, recent ? 'Time of day' : 'Track rank'], ['artist', 'Primary artist'],
                     ...(hasReleaseYear ? [['releaseYear', 'Album release year'] as const] : []),
                     ...(genreCount ? [['genre', 'Artist genre'] as const] : [])]}
                   onChange={(pitch) => recent ? setRecentSettings({ ...recentSettings, pitch }) : setTopPitch(pitch)} />
                 <Select label="Rhythm" value={settings.rhythm}
                   options={[...(recent ? [['gaps', 'Listening gaps'] as const] : []), ['even', 'Equal spacing'], ['duration', 'Track duration']]}
                   onChange={(rhythm) => recent ? setRecentSettings({ ...recentSettings, rhythm }) : setTopRhythm(rhythm)} />
-                <Select label="Timbre" value={settings.timbre}
-                  options={[...(recent ? [['context', 'Playback context'] as const] : []), ['single', 'Sine wave'], ['triangle', 'Triangle wave'],
-                    ['duration', 'Track duration'], ...(genreCount ? [['genre', 'Artist genre'] as const] : [])]}
-                  onChange={(timbre) => recent ? setRecentSettings({ ...recentSettings, timbre }) : setTopTimbre(timbre)} />
                 <div className="bottom-controls">
                   <label className="tempo"><span>Tempo <output>{settings.tempo} BPM</output></span>
-                    <input aria-label="Tempo" type="range" min="72" max="180" value={settings.tempo} onChange={(event) => setRecentSettings({ ...recentSettings, tempo: Number(event.target.value) })} />
+                    <input aria-label="Tempo" type="range" min="56" max="200" value={settings.tempo} onChange={(event) => setRecentSettings({ ...recentSettings, tempo: Number(event.target.value) })} />
                   </label>
                   <Select label="Key" value={settings.key + ':' + settings.keyMode}
                     options={keyChoices.map(({ value, label }) => [value, label])}
@@ -321,7 +315,6 @@ export default function App() {
                   )
                 })}
               </ol>
-              <button className="text-button methods-link" onClick={() => navigate('methods')} disabled={loading}>Methods &amp; Conclusions <ArrowRight size={17} /></button>
             </section>
           </div>
         </main>
@@ -533,8 +526,7 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <dl>
           <dt>Pitch and key</dt><dd>Map listening data to a note in the selected scale. Newer album releases sound higher in the release-year mapping. In the genre mapping, labels are assigned pitches in alphabetical order.</dd>
           <dt>Playback order</dt><dd>Choose how songs are sequenced without changing their positions in the visualization. Songs missing a value for the selected order play last.</dd>
-          <dt>Rhythm and tempo</dt><dd>Phrase spacing follows the selected rhythm: even spacing, pauses based on the previous track’s duration, or compressed time differences between consecutive songs in the chosen order. Tempo sets the sequence speed.</dd>
-          <dt>Timbre</dt><dd>Choose one wave shape or vary the sound by playback context, artist genre, or track duration. Longer tracks sound brighter in the duration mapping. Genres share a small set of wave shapes.</dd>
+          <dt>Rhythm and tempo</dt><dd>Phrase spacing follows the selected rhythm: steady equal spacing, strongly varied pauses based on the previous track’s duration, or compressed time differences between consecutive songs in the chosen order. Each note stretches to fill its share of that spacing. Tempo ranges from 56 to 200 BPM.</dd>
         </dl>
       </section>
       <section className="panel">

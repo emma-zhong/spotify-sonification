@@ -15,15 +15,13 @@ export type ListeningTrack = {
 export type TopTrackRange = 'short_term' | 'medium_term' | 'long_term'
 export type TrackRange = 'recent' | TopTrackRange
 
-export type PitchMapping = 'time' | 'duration' | 'artist' | 'rank' | 'releaseYear' | 'genre'
+export type PitchMapping = 'time' | 'artist' | 'rank' | 'releaseYear' | 'genre'
 export type RhythmMapping = 'gaps' | 'even' | 'duration'
-export type TimbreMapping = 'context' | 'single' | 'triangle' | 'genre' | 'duration'
 export type KeyMode = 'major' | 'minor'
 
 export type SonificationSettings = {
   pitch: PitchMapping
   rhythm: RhythmMapping
-  timbre: TimbreMapping
   tempo: number
   octave: number
   key: number

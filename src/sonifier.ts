@@ -4,30 +4,12 @@ const scales = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
 }
-const waveByContext: Record<ListeningTrack['context'], OscillatorType> = {
-  playlist: 'sine', album: 'triangle', artist: 'sawtooth', collection: 'square', unknown: 'sine',
-}
-const genreWaves: OscillatorType[] = ['triangle', 'sawtooth', 'square', 'sine']
 const artistDegreeOffsets = [-3, -2, -1, 1, 2, 3, 4]
 
 function normalize(value: number | undefined, values: number[]) {
   if (value === undefined) return 0.5
   const min = Math.min(...values)
   return (value - min) / Math.max(1, Math.max(...values) - min)
-}
-
-export function getVoice(track: ListeningTrack, durations: number[], timbre: SonificationSettings['timbre']) {
-  if (timbre === 'duration') {
-    return { wave: 'triangle' as const, cutoff: 600 + 4400 * normalize(track.durationMs, durations) }
-  }
-  let wave: OscillatorType = 'sine'
-  if (timbre === 'context') wave = waveByContext[track.context]
-  if (timbre === 'triangle') wave = 'triangle'
-  if (timbre === 'genre' && track.artistGenre) {
-    const bucket = [...track.artistGenre].reduce((index, char) => (index * 31 + char.codePointAt(0)!) % genreWaves.length, 0)
-    wave = genreWaves[bucket]
-  }
-  return { wave, cutoff: wave === 'sawtooth' || wave === 'square' ? 1200 : 3200 }
 }
 
 export type SonificationRun = { stop: () => void; duration: number }
@@ -46,21 +28,21 @@ export function playSonification(
   master.connect(compressor).connect(context.destination)
   const secondsPerBeat = 60 / settings.tempo
   const starts = getStarts(tracks, settings, secondsPerBeat)
-  const durations = tracks.map((track) => track.durationMs)
-  const phraseBeats = 2
-  const totalDuration = (starts.at(-1) ?? 0) + phraseBeats * secondsPerBeat + 0.35
+  const finalSlot = getPhraseSlot(starts, tracks.length - 1, secondsPerBeat)
+  const totalDuration = (starts.at(-1) ?? 0) + finalSlot + 0.35
   const timers: number[] = []
   const firstStart = context.currentTime + 0.08
 
-  tracks.forEach((track, index) => {
+  tracks.forEach((_, index) => {
     const start = firstStart + starts[index]
-    const { wave, cutoff } = getVoice(track, durations, settings.timbre)
     const phrase = getPhrase(index, tracks, settings)
-    const noteLength = secondsPerBeat * 0.42
+    const phraseSlot = getPhraseSlot(starts, index, secondsPerBeat)
+    const grainSlot = phraseSlot / phrase.length
+    const noteLength = grainSlot * 0.88
     phrase.forEach((midi, noteIndex) => {
-      scheduleTone(context, master, midi, start + noteIndex * secondsPerBeat * 0.5, noteLength, wave, cutoff, noteIndex === 0 ? 0.18 : 0.13)
+      scheduleTone(context, master, midi, start + noteIndex * grainSlot, noteLength, 'sine', 6000, noteIndex === 0 ? 0.18 : 0.13)
     })
-    scheduleTone(context, master, phrase[0] - 12, start, secondsPerBeat * 1.5, 'sine', 900, 0.055)
+    scheduleTone(context, master, phrase[0] - 12, start, phraseSlot * 0.88, 'sine', 900, 0.055)
     timers.push(window.setTimeout(() => onNote(index), Math.max(0, (start - context.currentTime) * 1000)))
   })
   timers.push(window.setTimeout(() => { onEnd(); void context.close() }, totalDuration * 1000))
@@ -81,15 +63,16 @@ export function playTrackPhrase(
   const compressor = context.createDynamicsCompressor()
   master.gain.value = 0.24
   master.connect(compressor).connect(context.destination)
-  const track = tracks[trackIndex]
-  const { wave, cutoff } = getVoice(track, tracks.map((item) => item.durationMs), settings.timbre)
   const beat = 60 / settings.tempo
   const phrase = getPhrase(trackIndex, tracks, settings)
+  const starts = getStarts(tracks, settings, beat)
+  const phraseSlot = getPhraseSlot(starts, trackIndex, beat)
+  const grainSlot = phraseSlot / phrase.length
   phrase.forEach((midi, noteIndex) => {
-    scheduleTone(context, master, midi, context.currentTime + 0.06 + noteIndex * beat * 0.5, beat * 0.42, wave, cutoff, noteIndex === 0 ? 0.18 : 0.13)
+    scheduleTone(context, master, midi, context.currentTime + 0.06 + noteIndex * grainSlot, grainSlot * 0.88, 'sine', 6000, noteIndex === 0 ? 0.18 : 0.13)
   })
-  scheduleTone(context, master, phrase[0] - 12, context.currentTime + 0.06, beat * 1.5, 'sine', 900, 0.055)
-  const totalDuration = beat * 2 + 0.2
+  scheduleTone(context, master, phrase[0] - 12, context.currentTime + 0.06, phraseSlot * 0.88, 'sine', 900, 0.055)
+  const totalDuration = phraseSlot + 0.2
   const timer = window.setTimeout(() => { onEnd(); void context.close() }, totalDuration * 1000)
   return {
     duration: totalDuration,
@@ -170,7 +153,7 @@ export function getStarts(tracks: ListeningTrack[], settings: SonificationSettin
     const durations = tracks.map((track) => track.durationMs)
     let elapsed = 0
     return durations.map((_, index) => {
-      if (index > 0) elapsed += beat * (2.05 + 0.5 * normalize(durations[index - 1], durations))
+      if (index > 0) elapsed += beat * (1.7 + 2 * normalize(durations[index - 1], durations))
       return elapsed
     })
   }
@@ -180,9 +163,15 @@ export function getStarts(tracks: ListeningTrack[], settings: SonificationSettin
   const maxGap = Math.max(...gaps, 1)
   let elapsed = 0
   return gaps.map((gap, index) => {
-    if (index > 0) elapsed += beat * (2.05 + 0.55 * Math.sqrt(gap / maxGap))
+    if (index > 0) elapsed += beat * (1.6 + 2.6 * Math.sqrt(gap / maxGap))
     return elapsed
   })
+}
+
+function getPhraseSlot(starts: number[], index: number, beat: number) {
+  if (index < starts.length - 1) return starts[index + 1] - starts[index]
+  if (index > 0) return starts[index] - starts[index - 1]
+  return beat * 2.2
 }
 
 export function getMidi(index: number, tracks: ListeningTrack[], settings: SonificationSettings) {
@@ -191,8 +180,6 @@ export function getMidi(index: number, tracks: ListeningTrack[], settings: Sonif
   if (settings.pitch === 'time') {
     const date = new Date(track.playedAt ?? '')
     if (Number.isFinite(date.getTime())) normalized = (date.getHours() * 60 + date.getMinutes()) / 1440
-  } else if (settings.pitch === 'duration') {
-    normalized = normalize(track.durationMs, tracks.map((item) => item.durationMs))
   } else if (settings.pitch === 'releaseYear') {
     const years = tracks.flatMap(({ releaseYear }) => releaseYear === undefined ? [] : [releaseYear])
     normalized = normalize(track.releaseYear, years)
@@ -205,7 +192,7 @@ export function getMidi(index: number, tracks: ListeningTrack[], settings: Sonif
   } else {
     normalized = 1 - ((track.rank ?? index + 1) - 1) / Math.max(1, tracks.length - 1)
   }
-  const degree = Math.min(20, Math.round(normalized * 20))
+  const degree = Math.min(24, Math.round(normalized * 24))
   const scale = scales[settings.keyMode]
   return settings.octave * 12 + 12 + settings.key + scale[degree % scale.length] + 12 * Math.floor(degree / scale.length)
 }
