@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Headphones, Music2, Play, Square } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
@@ -182,12 +182,11 @@ export default function App() {
     return (
       <main className="welcome">
         <div className="welcome-content">
-          <span className="brand-icon"><Music2 aria-hidden="true" size={24} /></span>
           <h1 ref={heading} tabIndex={-1}>Spotify Data Sonification</h1>
           <p>Turn your listening history into sound.</p>
           <div className="welcome-actions">
             <button className="button primary" onClick={() => void loadTracks('recent', true)} disabled={loading || !spotifyClientId}>
-              <Headphones size={18} />{loading ? 'Connecting…' : 'Connect Spotify'}
+              {loading ? 'Connecting…' : 'Connect Spotify'}
             </button>
             <button className="button" onClick={showSample} disabled={loading}>Use sample data</button>
           </div>
