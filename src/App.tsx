@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Music2, Play, Square } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
@@ -137,34 +137,6 @@ export default function App() {
     }
   }
 
-  async function exportSpotifySample() {
-    stopPlayback()
-    setError('')
-    setLoading(true)
-    try {
-      const sampleData: Record<TrackRange, ListeningTrack[]> = {
-        recent: [], short_term: [], medium_term: [], long_term: [],
-      }
-      for (const [sampleRange] of ranges) {
-        sampleData[sampleRange] = await fetchSpotifyTracks(sampleRange)
-      }
-      const exportedAt = new Date().toISOString()
-      const blob = new Blob([JSON.stringify({ exportedAt, ...sampleData }, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `spotify-sample-data-${exportedAt.slice(0, 10)}.json`
-      document.body.append(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export Spotify sample data.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
   function disconnect() {
     disconnectSpotify()
     setConnected(false)
@@ -244,14 +216,7 @@ export default function App() {
         <button className="text-button" onClick={() => navigate(screen === 'methods' ? 'workspace' : 'welcome')} disabled={loading}>
           <ArrowLeft size={17} />{screen === 'methods' ? 'Back to sonification' : 'Change data source'}
         </button>
-        <div className="page-header-actions">
-          {source === 'spotify' && connected && screen === 'workspace' && (
-            <button className="text-button export-button" onClick={() => void exportSpotifySample()} disabled={loading}>
-              <Download size={16} />{loading ? 'Exporting…' : 'Export sample JSON'}
-            </button>
-          )}
-          <span className="source-label">{source === 'sample' ? 'Sample data' : 'Spotify data'}</span>
-        </div>
+        <span className="source-label">{source === 'sample' ? 'Sample data' : 'Spotify data'}</span>
       </header>
       {screen === 'methods' ? <Methods heading={heading} /> : (
         <main>
@@ -563,7 +528,7 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       <section className="panel">
         <h2>What the data can tell us</h2>
         <p>Recent plays can reveal clusters or long pauses. Top songs reflect Spotify’s estimate of listening affinity over roughly four weeks, six months, or a year. They don’t provide play counts or the times and contexts of individual plays.</p>
-        <p>Release year refers to the listed album or single. Missing years use a middle-range pitch in the release-year mapping. Genre mappings use fictional artist labels in the sample data.</p>
+        <p>Release year refers to the listed album or single. Missing years use a middle-range pitch in the release-year mapping. The sample snapshot does not include artist genres.</p>
         <p>Track BPM and danceability require Spotify’s restricted Audio Features endpoint.</p>
         <p>A repeated song could come from a favorite album, a shared speaker, or an accidental loop. The app makes parts of the listening record audible, while the reasons behind the record stay with the listener.</p>
       </section>

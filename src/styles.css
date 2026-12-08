@@ -68,8 +68,6 @@ h1, h2, p { margin: 0; }
 .text-button:hover { text-decoration: underline; text-underline-offset: .23em; }
 .page { max-width: 1030px; margin: auto; padding: 32px clamp(16px, 4vw, 40px) 48px; }
 .page-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.page-header-actions { display: flex; align-items: center; gap: 16px; }
-.export-button { font-size: .875rem; }
 .source-label, .track-count { font-size: .875rem; color: var(--muted); }
 .page-title { margin: 32px 0 24px; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 52px); align-items: start; }

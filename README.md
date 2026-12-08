@@ -18,7 +18,7 @@ Open the local URL Vite prints, usually `http://localhost:5173/`, to try the dem
 
 Visitors click **Connect Spotify** and approve the `user-read-recently-played` and `user-top-read` permissions in a Spotify popup. They can also choose **Use sample data** to try all four views without signing in.
 
-In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played defaults to oldest play first. Top songs defaults to Spotify rank order with equal spacing. Use **Playback order** to change the sequence. The samples use fictional rankings and metadata. Open **Methods & Conclusions** to read how the app maps the data to sound.
+In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played defaults to oldest play first. Top songs defaults to Spotify rank order with equal spacing. Use **Playback order** to change the sequence. The sample uses a static personal Spotify snapshot captured on December 8, 2026. Open **Methods & Conclusions** to read how the app maps the data to sound.
 
 ## Sonification mappings
 
@@ -32,7 +32,7 @@ In the workspace, select **Recently played** or **Top songs** for roughly four w
 
 The app synthesizes new tones with the Web Audio API. It does not download, replay, or modify Spotify audio.
 
-Genre mappings are available with sample data. Album release year describes the listed release, which may be a reissue. Spotify restricts the Audio Features endpoint that provides track BPM and danceability.
+Album release year describes the listed release, which may be a reissue. The sample snapshot does not include artist genres. Spotify restricts the Audio Features endpoint that provides track BPM and danceability.
 
 ## Commands
 
