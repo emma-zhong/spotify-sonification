@@ -174,15 +174,16 @@ h1, h2, p { margin: 0; }
 .skeleton-copy i.short { width: min(120px, 55%); }
 .skeleton-detail { width: 34px; height: 10px; }
 @keyframes skeleton-shimmer { to { background-position-x: -220%; } }
-.methods-link { display: flex; margin: 14px 0 0 auto; }
+.methods-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 14px; }
+.methods-link { display: flex; }
 .error { margin-top: 12px; color: #a1271e !important; font-size: .9375rem; line-height: 1.5; }
 .methods { max-width: 576px; margin: auto; }
 .methods .panel + .panel { margin-top: 20px; }
-.methods p, .methods dd, .methods ul { color: var(--muted); line-height: 1.65; margin: 10px 0 0; }
+.methods p, .methods dd, .methods ul, .methods ol { color: var(--muted); line-height: 1.65; margin: 10px 0 0; }
 .methods dt { font-weight: 650; margin-top: 14px; }
 .methods dd { margin: 4px 0 0; }
 .methods dl { margin-bottom: 0; }
-.methods ul { padding-left: 20px; }
+.methods ul, .methods ol { padding-left: 20px; }
 .hero { padding: 24px; }
 
 @media (min-width: 741px) {

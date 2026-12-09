@@ -25,7 +25,7 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nu
 const localDayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 export default function App() {
-  const [screen, setScreen] = useState<'welcome' | 'workspace' | 'methods'>('welcome')
+  const [screen, setScreen] = useState<'welcome' | 'workspace' | 'methods' | 'conclusions'>('welcome')
   const [source, setSource] = useState<'sample' | 'spotify'>('sample')
   const [connected, setConnected] = useState(hasSpotifySession)
   const [range, setRange] = useState<TrackRange>('recent')
@@ -71,6 +71,7 @@ export default function App() {
   const orderedTracks = useMemo(() => orderTracks(tracks, order, recent), [tracks, order, recent])
   const playbackIndexes = useMemo(() => new Map(orderedTracks.map((track, index) => [track.id, index])), [orderedTracks])
   const playbackProgress = activeNote === null ? 0 : (activeNote + 1) / Math.max(1, orderedTracks.length) * 100
+  const showingDetails = screen === 'methods' || screen === 'conclusions'
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -212,12 +213,14 @@ export default function App() {
   return (
     <div className="page">
       <header className="page-header">
-        <button className="text-button" onClick={() => navigate(screen === 'methods' ? 'workspace' : 'welcome')} disabled={loading}>
-          <ArrowLeft size={17} />{screen === 'methods' ? 'Back to sonification' : 'Change data source'}
+        <button className="text-button" onClick={() => navigate(showingDetails ? 'workspace' : 'welcome')} disabled={loading}>
+          <ArrowLeft size={17} />{showingDetails ? 'Back to sonification' : 'Change data source'}
         </button>
-        <span className="source-label">{source === 'sample' ? 'Sample data' : 'Spotify data'}</span>
+        {source === 'spotify'
+          ? <button className="text-button" onClick={disconnect} disabled={loading}>Disconnect Spotify</button>
+          : <span className="source-label">Using sample data</span>}
       </header>
-      {screen === 'methods' ? <Methods heading={heading} /> : (
+      {screen === 'methods' ? <Methods heading={heading} /> : screen === 'conclusions' ? <Conclusions heading={heading} /> : (
         <main>
           <h1 className="page-title" ref={heading} tabIndex={-1}>Listening sonification</h1>
           <div className="workspace">
@@ -318,7 +321,10 @@ export default function App() {
                   )
                 })}
               </ol>
-              <button className="text-button methods-link" onClick={() => navigate('methods')} disabled={loading}>Methods &amp; Conclusions <ArrowRight size={17} /></button>
+              <div className="methods-links">
+                <button className="text-button methods-link" onClick={() => navigate('methods')} disabled={loading}>Methods <ArrowRight size={17} /></button>
+                <button className="text-button methods-link" onClick={() => navigate('conclusions')} disabled={loading}>Conclusions <ArrowRight size={17} /></button>
+              </div>
             </section>
           </div>
         </main>
@@ -523,33 +529,65 @@ function Select<Value extends string>({ label, options, value, onChange, disable
 function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
   return (
     <main className="methods">
-      <h1 className="page-title" ref={heading} tabIndex={-1}>Methods &amp; Conclusions</h1>
+      <h1 className="page-title" ref={heading} tabIndex={-1}>Methods</h1>
+      <section className="panel">
+        <h2>Project challenge</h2>
+        <p>This app asks how translating personal Spotify metadata into pitch and rhythm can make listening patterns perceptible, and what that representation leaves out. It is meant to reveal dense listening sessions, long pauses, and changes in the release years and rankings of top songs across different time ranges.</p>
+      </section>
+      <section className="panel">
+        <h2>How to use the app</h2>
+        <ol>
+          <li>Choose the sample snapshot or connect a Spotify account, then select a listening view.</li>
+          <li>Play the full sequence or hover or focus a song to hear it individually.</li>
+          <li>Change one control at a time and replay the same data. Equal spacing provides a baseline for comparing the data-driven rhythms.</li>
+          <li>Use one, two, three, and four notes per song to hear what each added data dimension contributes.</li>
+        </ol>
+      </section>
       <section className="panel">
         <h2>From listening data to sound</h2>
         <p>Each play or ranked song becomes a selectable one- to four-note motif with a bass note underneath. Notes are added in a fixed data order: the selected pitch root, track duration, release year relative to the newest release in the view, and primary artist. Scale-degree movement keeps the sequence in the selected key.</p>
         <dl>
           <dt>Notes per song</dt><dd>Choose how much of the motif to hear. One note plays only the selected pitch root; two adds duration; three adds release year; and four adds primary artist.</dd>
-          <dt>Pitch and key</dt><dd>Map time of day, Spotify rank, primary artist, release year, or artist genre to the root note. The available mappings depend on the listening view and its data. Key selects a major or natural minor scale.</dd>
+          <dt>Pitch and key</dt><dd>Map time of day, Spotify rank, primary artist, release year, or artist genre to the root note. Values are placed across a diatonic range so differences remain audible while every note stays in the selected major or natural minor scale.</dd>
           <dt>Playback order</dt><dd>Choose how songs are sequenced without changing their positions in the visualization. Songs missing a value for the selected order play last.</dd>
           <dt>Rhythm and tempo</dt><dd>Phrase spacing can be equal, based on the previous track’s duration, or based on compressed time differences between recent plays. Each selected note stretches to fill its share of that spacing. Tempo ranges from 56 to 200 BPM.</dd>
-          <dt>Sound</dt><dd>The browser synthesizes every motif with a consistent sine-wave voice and a quieter bass note one octave below the root.</dd>
+          <dt>Sound</dt><dd>The browser synthesizes every motif with a consistent sine-wave voice and a quieter bass note one octave below the root. Keeping one timbre makes changes in pitch, rhythm, and note count easier to compare.</dd>
         </dl>
       </section>
       <section className="panel">
-        <h2>What the data can tell us</h2>
-        <p>Recent plays can reveal clusters or long pauses. Top songs reflect Spotify’s estimate of listening affinity over roughly four weeks, six months, or a year. They don’t provide play counts or the times and contexts of individual plays.</p>
-        <p>Release year refers to the listed album or single. Missing years use a middle-range pitch in the release-year mapping. The sample snapshot does not include artist genres.</p>
-        <p>Track BPM and danceability require Spotify’s restricted Audio Features endpoint.</p>
-        <p>A repeated song could come from a favorite album, a shared speaker, or an accidental loop. The app makes parts of the listening record audible, while the reasons behind the record stay with the listener.</p>
+        <h2>Course connection</h2>
+        <p>The project makes the course’s levels of representation tangible: listening becomes platform metadata, metadata becomes visual position and synthesized sound, and each transformation reveals some relationships while hiding others. It also connects sonification design to course discussions of streaming, filtering, surveillance, and the limits of musical datasets.</p>
       </section>
       <section className="panel">
         <h2>Sources and credits</h2>
-        <p>Music 128: Music &amp; Data. The app draws on class discussions of streaming, surveillance, and levels of representation. Built with assistance from OpenAI Codex.</p>
+        <p>The sample is a personal Spotify snapshot captured on December 8, 2026. The app was built with React, TypeScript, Vite, Lucide icons, the Web Audio API, and assistance from OpenAI Codex.</p>
         <ul>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks">Spotify Top Items</a></li>
+          <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API">MDN Web Audio API</a></li>
+          <li><a href="https://react.dev/">React</a>, <a href="https://www.typescriptlang.org/">TypeScript</a>, <a href="https://vite.dev/">Vite</a>, and <a href="https://lucide.dev/">Lucide</a></li>
           <li><a href="https://medium.com/@astromattrusso/sonification-101-how-to-convert-data-into-music-with-python-71a6dd67751c">Matt Russo’s Sonification 101</a></li>
         </ul>
+      </section>
+    </main>
+  )
+}
+
+function Conclusions({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
+  return (
+    <main className="methods">
+      <h1 className="page-title" ref={heading} tabIndex={-1}>Conclusions</h1>
+      <section className="panel">
+        <h2>Assessment and findings</h2>
+        <p>The controls provide built-in comparisons. Equal spacing isolates the melodic mapping; switching to listening gaps tests whether temporal clusters remain audible. Reducing the sequence to one note establishes a root-pitch baseline, while adding notes tests whether duration, release year, and artist provide distinguishable information without obscuring that root.</p>
+        <p>In the sample snapshot, 50 recent plays span about 83 hours. Thirty-seven consecutive gaps are under five minutes, while ten exceed an hour, including one gap longer than 29 hours. The listening-gap rhythm therefore separates compact sessions from breaks much more clearly than equal spacing.</p>
+        <p>The release-year views show that the selected time range changes the apparent listening profile. Twenty-seven of the 50 recent plays are releases from 2024–2026. In the six-month top songs, 31 of 50 are from 2026, while the one-year view is led by 2024 releases. The app can reveal these differences, but it cannot explain why they occurred.</p>
+      </section>
+      <section className="panel">
+        <h2>Limits and ethics</h2>
+        <p>Spotify top songs are rankings, not play counts, and they do not include timestamps or listening contexts. Recently played supplies only a limited window. Release year refers to the listed album or single rather than necessarily the original recording, and missing metadata can remove a mapping or place a track at a middle value.</p>
+        <p>The interface transforms a platform’s partial record into another representation. Normalization, ordering, scale choice, and compression make patterns audible but also simplify them. A repeated song could reflect preference, a shared speaker, a playlist, or an accidental loop; none of those explanations can be established from the metadata alone.</p>
+        <p>Listening histories are personal behavioral data. The app requests only Spotify’s recently played and top-items permissions, processes the returned data in the browser, and does not treat the resulting profile as a complete account of a listener’s identity or taste.</p>
       </section>
     </main>
   )
