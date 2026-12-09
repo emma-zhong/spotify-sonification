@@ -194,7 +194,7 @@ export default function App() {
     return (
       <main className="welcome">
         <div className="welcome-content">
-          <h1 ref={heading} tabIndex={-1}>Spotify Sonification</h1>
+          <AnimatedWelcomeTitle heading={heading} />
           <p>Turn your listening history into sound.</p>
           <div className="welcome-actions">
             <button className="button primary" onClick={() => void loadTracks('recent', true)} disabled={loading || !spotifyClientId}>
@@ -526,6 +526,33 @@ function Select<Value extends string>({ label, options, value, onChange, disable
   )
 }
 
+function AnimatedWelcomeTitle({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
+  const [isDrawing, setIsDrawing] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    let animationFrame: number | undefined
+
+    document.fonts.ready.then(() => {
+      if (cancelled) return
+      animationFrame = requestAnimationFrame(() => setIsDrawing(true))
+    })
+
+    return () => {
+      cancelled = true
+      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame)
+    }
+  }, [])
+
+  return (
+    <h1 className={'welcome-title' + (isDrawing ? ' is-drawing' : '')} ref={heading} tabIndex={-1} aria-label="Spotify Sonification">
+      <svg viewBox="0 0 900 160" aria-hidden="true" focusable="false">
+        <text x="4" y="112">spotify sonification</text>
+      </svg>
+    </h1>
+  )
+}
+
 function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
   return (
     <main className="methods">
@@ -560,7 +587,7 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       </section>
       <section className="panel">
         <h2>Sources and credits</h2>
-        <p>The sample is a personal Spotify snapshot captured on December 8, 2026. The app was built with React, TypeScript, Vite, Lucide icons, the Web Audio API, and assistance from OpenAI Codex.</p>
+        <p>The sample is a personal Spotify snapshot captured on December 8, 2026. The app was built with React, TypeScript, Vite, Lucide icons, the WindSong typeface, the Web Audio API, and assistance from OpenAI Codex.</p>
         <ul>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks">Spotify Top Items</a></li>

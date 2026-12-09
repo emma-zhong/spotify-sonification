@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=WindSong:wght@500&display=swap');
+
 :root {
   font-family: Geist, system-ui, sans-serif;
   color: #171717;
@@ -33,6 +35,40 @@ h1, h2, p { margin: 0; }
   line-height: 1.2;
   letter-spacing: -.04em;
   font-weight: 600;
+}
+
+.welcome-title {
+  display: block;
+  width: min(100%, 640px);
+  color: var(--ink);
+}
+
+.welcome-title svg { display: block; width: 100%; height: auto; overflow: visible; }
+.welcome-title text {
+  fill: currentColor;
+  fill-opacity: 0;
+  stroke: currentColor;
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 2200px;
+  stroke-dashoffset: 2200px;
+  font-family: 'WindSong', cursive;
+  font-size: 96px;
+  font-weight: 500;
+}
+
+.welcome-title.is-drawing text { animation: welcome-title-draw 5s ease forwards; }
+
+@keyframes welcome-title-draw {
+  0% { fill-opacity: 0; stroke-dashoffset: 2200px; }
+  25% { fill-opacity: 0; }
+  45% { fill-opacity: 1; }
+  100% { fill-opacity: 1; stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-title text { animation: none; fill-opacity: 1; stroke-dashoffset: 0; }
 }
 
 .welcome-content > p { margin-top: 12px; color: var(--muted); line-height: 1.55; }
