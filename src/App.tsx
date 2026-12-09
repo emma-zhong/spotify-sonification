@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, Music2, Play, Square } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, Music2, Play, Square } from 'lucide-react'
 import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
 import { orderTracks, type PlaybackOrder } from './playbackOrder'
 import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, spotifyClientId } from './spotify'
-import type { ListeningTrack, SonificationSettings, TrackRange } from './types'
+import type { ListeningTrack, NoteCount, SonificationSettings, TrackRange } from './types'
 
 const ranges: [TrackRange, string][] = [
   ['recent', 'Recently played'],
@@ -40,7 +40,7 @@ export default function App() {
   const heading = useRef<HTMLHeadingElement>(null)
   const trackList = useRef<HTMLOListElement>(null)
   const [recentSettings, setRecentSettings] = useState<SonificationSettings>({
-    pitch: 'time', rhythm: 'gaps', tempo: 112, octave: 3, key: 0, keyMode: 'major',
+    pitch: 'time', rhythm: 'gaps', noteCount: 4, tempo: 112, octave: 3, key: 0, keyMode: 'major',
   })
   const [topPitch, setTopPitch] = useState<SonificationSettings['pitch']>('rank')
   const [topRhythm, setTopRhythm] = useState<SonificationSettings['rhythm']>('even')
@@ -268,6 +268,9 @@ export default function App() {
                 <Select label="Rhythm" value={settings.rhythm}
                   options={[...(recent ? [['gaps', 'Listening gaps'] as const] : []), ['even', 'Equal spacing'], ['duration', 'Track duration']]}
                   onChange={(rhythm) => recent ? setRecentSettings({ ...recentSettings, rhythm }) : setTopRhythm(rhythm)} />
+                <Select label="Notes per song" value={String(settings.noteCount)}
+                  options={[['1', 'One note'], ['2', 'Two notes'], ['3', 'Three notes'], ['4', 'Four notes']]}
+                  onChange={(noteCount) => setRecentSettings({ ...recentSettings, noteCount: Number(noteCount) as NoteCount })} />
                 <div className="bottom-controls">
                   <label className="tempo"><span>Tempo <output>{settings.tempo} BPM</output></span>
                     <input aria-label="Tempo" type="range" min="56" max="200" value={settings.tempo} onChange={(event) => setRecentSettings({ ...recentSettings, tempo: Number(event.target.value) })} />
@@ -315,6 +318,7 @@ export default function App() {
                   )
                 })}
               </ol>
+              <button className="text-button methods-link" onClick={() => navigate('methods')} disabled={loading}>Methods &amp; Conclusions <ArrowRight size={17} /></button>
             </section>
           </div>
         </main>
@@ -522,11 +526,13 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       <h1 className="page-title" ref={heading} tabIndex={-1}>Methods &amp; Conclusions</h1>
       <section className="panel">
         <h2>From listening data to sound</h2>
-        <p>Each play or ranked song becomes a four-note motif, with a bass note underneath. The first note follows the selected pitch mapping; the next three encode track duration, exact release year relative to the newest release in the view, and primary artist. Scale-degree movement keeps every note in the selected key. The app synthesizes this audio in the browser.</p>
+        <p>Each play or ranked song becomes a selectable one- to four-note motif with a bass note underneath. Notes are added in a fixed data order: the selected pitch root, track duration, release year relative to the newest release in the view, and primary artist. Scale-degree movement keeps the sequence in the selected key.</p>
         <dl>
-          <dt>Pitch and key</dt><dd>Map listening data to a note in the selected scale. Newer album releases sound higher in the release-year mapping. In the genre mapping, labels are assigned pitches in alphabetical order.</dd>
+          <dt>Notes per song</dt><dd>Choose how much of the motif to hear. One note plays only the selected pitch root; two adds duration; three adds release year; and four adds primary artist.</dd>
+          <dt>Pitch and key</dt><dd>Map time of day, Spotify rank, primary artist, release year, or artist genre to the root note. The available mappings depend on the listening view and its data. Key selects a major or natural minor scale.</dd>
           <dt>Playback order</dt><dd>Choose how songs are sequenced without changing their positions in the visualization. Songs missing a value for the selected order play last.</dd>
-          <dt>Rhythm and tempo</dt><dd>Phrase spacing follows the selected rhythm: steady equal spacing, strongly varied pauses based on the previous track’s duration, or compressed time differences between consecutive songs in the chosen order. Each note stretches to fill its share of that spacing. Tempo ranges from 56 to 200 BPM.</dd>
+          <dt>Rhythm and tempo</dt><dd>Phrase spacing can be equal, based on the previous track’s duration, or based on compressed time differences between recent plays. Each selected note stretches to fill its share of that spacing. Tempo ranges from 56 to 200 BPM.</dd>
+          <dt>Sound</dt><dd>The browser synthesizes every motif with a consistent sine-wave voice and a quieter bass note one octave below the root.</dd>
         </dl>
       </section>
       <section className="panel">

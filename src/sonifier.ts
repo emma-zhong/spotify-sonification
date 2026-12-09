@@ -114,7 +114,7 @@ function getPhrase(index: number, tracks: ListeningTrack[], settings: Sonificati
     releaseYearDegreeOffset(track.releaseYear, tracks),
     artistDegreeOffset(track.artists[0]),
   ]
-  return offsets.map((offset) => addScaleDegrees(root, offset, settings))
+  return offsets.slice(0, settings.noteCount).map((offset) => addScaleDegrees(root, offset, settings))
 }
 
 function durationDegreeOffset(durationMs: number) {

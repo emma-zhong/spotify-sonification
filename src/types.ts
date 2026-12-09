@@ -18,10 +18,12 @@ export type TrackRange = 'recent' | TopTrackRange
 export type PitchMapping = 'time' | 'artist' | 'rank' | 'releaseYear' | 'genre'
 export type RhythmMapping = 'gaps' | 'even' | 'duration'
 export type KeyMode = 'major' | 'minor'
+export type NoteCount = 1 | 2 | 3 | 4
 
 export type SonificationSettings = {
   pitch: PitchMapping
   rhythm: RhythmMapping
+  noteCount: NoteCount
   tempo: number
   octave: number
   key: number

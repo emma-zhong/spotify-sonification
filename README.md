@@ -18,11 +18,11 @@ Open the local URL Vite prints, usually `http://localhost:5173/`, to try the dem
 
 Visitors click **Connect Spotify** and approve the `user-read-recently-played` and `user-top-read` permissions in a Spotify popup. They can also choose **Use sample data** to try all four views without signing in.
 
-In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played defaults to oldest play first. Top songs defaults to Spotify rank order with equal spacing. Use **Playback order** to change the sequence. The sample uses a static personal Spotify snapshot captured on December 8, 2026.
+In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played defaults to oldest play first. Top songs defaults to Spotify rank order with equal spacing. Use **Playback order** to change the sequence. The sample uses a static personal Spotify snapshot captured on December 8, 2026. Open **Methods & Conclusions** for the current mapping details and interpretation limits.
 
 ## Sonification mappings
 
-- One play or ranked track = a four-note phrase with a bass note. The first note is the selected pitch root; the next three encode track duration, exact release year relative to the newest release in the view, and primary artist. Every note stays in the selected major or minor key.
+- One play or ranked track = a selectable one- to four-note phrase with a bass note. Notes are added in this order: the selected pitch root, track duration, exact release year relative to the newest release in the view, and primary artist. Every note stays in the selected major or minor key.
 - In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs appear in a scatter plot of album or single release year versus Spotify rank. The plot positions stay fixed when playback order changes.
 - Pitch can represent time of day, primary artist, album release year, artist genre, or rank in a top-songs view.
 - Rhythm can preserve strongly contrasted compressed gaps between listening events, use equal spacing, or leave substantially more space after longer tracks. Each note lengthens to fill its share of the resulting phrase spacing.
