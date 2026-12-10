@@ -33,6 +33,7 @@ export default function App() {
   const [previewTrackId, setPreviewTrackId] = useState<string | null>(null)
   const [hoverTrackId, setHoverTrackId] = useState<string | null>(null)
   const playback = useRef<SonificationRun | null>(null)
+  const audioRequest = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const trackList = useRef<HTMLOListElement>(null)
   const [recentSettings, setRecentSettings] = useState<SonificationSettings>({
@@ -86,7 +87,9 @@ export default function App() {
   }, [activeNote])
 
   function stopPlayback() {
+    audioRequest.current += 1
     playback.current?.stop()
+    playback.current = null
   }
 
   function navigate(next: typeof screen) {
@@ -103,51 +106,66 @@ export default function App() {
     trackList.current?.scrollTo(0, 0)
   }
 
-  function togglePlayback() {
+  async function togglePlayback() {
     if (playing) {
       stopPlayback()
       return
     }
+    const request = ++audioRequest.current
     try {
       playback.current?.stop()
-      playback.current = playSonification(orderedTracks, settings, setActiveNote, () => {
+      setError('')
+      let run: SonificationRun
+      run = await playSonification(orderedTracks, settings, setActiveNote, () => {
+        if (playback.current !== run) return
         playback.current = null
         setPreviewTrackId(null)
         setPlaying(false)
         setActiveNote(null)
       })
+      if (request !== audioRequest.current) {
+        run.stop()
+        return
+      }
+      playback.current = run
       setPlaying(true)
     } catch {
-      setError('Audio is unavailable in this browser.')
-    }
-  }
-
-  function previewTrack(track: ListeningTrack) {
-    if (playing) return
-    const index = orderedTracks.findIndex((item) => item.id === track.id)
-    if (index < 0 || previewTrackId === track.id) return
-    playback.current?.stop()
-    setPreviewTrackId(track.id)
-    setActiveNote(index)
-    try {
-      let run: SonificationRun
-      run = playTrackPhrase(index, orderedTracks, settings, () => {
-        if (playback.current !== run) return
-        playback.current = null
-        setPreviewTrackId(null)
-        setActiveNote(null)
-      })
-      playback.current = run
-    } catch {
-      setPreviewTrackId(null)
+      if (request !== audioRequest.current) return
+      setPlaying(false)
       setActiveNote(null)
       setError('Audio is unavailable in this browser.')
     }
   }
 
-  function stopPreview(trackId: string) {
-    if (previewTrackId !== trackId || playing) return
+  async function previewTrack(track: ListeningTrack) {
+    if (playing) return
+    const index = orderedTracks.findIndex((item) => item.id === track.id)
+    if (index < 0 || previewTrackId === track.id) return
+    const request = ++audioRequest.current
     playback.current?.stop()
+    playback.current = null
+    setPreviewTrackId(track.id)
+    setActiveNote(index)
+    setError('')
+    try {
+      let run: SonificationRun
+      run = await playTrackPhrase(index, orderedTracks, settings, () => {
+        if (playback.current !== run) return
+        playback.current = null
+        setPreviewTrackId(null)
+        setActiveNote(null)
+      })
+      if (request !== audioRequest.current) {
+        run.stop()
+        return
+      }
+      playback.current = run
+    } catch {
+      if (request !== audioRequest.current) return
+      setPreviewTrackId(null)
+      setActiveNote(null)
+      setError('Audio is unavailable in this browser.')
+    }
   }
 
   return (
@@ -165,7 +183,7 @@ export default function App() {
             <section className="panel" aria-labelledby="visualization-heading">
               <div className="panel-heading">
                 <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs'}</h2>
-                <button className="button primary play-button" onClick={togglePlayback} disabled={!tracks.length}>
+                <button className="button primary play-button" onClick={() => void togglePlayback()} disabled={!tracks.length}>
                   {playing ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
                   {playing ? 'Stop' : 'Play'}
                 </button>
@@ -176,7 +194,6 @@ export default function App() {
                 activeNote={activeNote}
                 previewTrackId={previewTrackId}
                 onPreview={previewTrack}
-                onStopPreview={stopPreview}
                 onHoverTrack={setHoverTrackId}
               />
               <p className="play-status" aria-live="polite">{(() => {
@@ -269,11 +286,10 @@ type VisualizationProps = {
   activeNote: number | null
   previewTrackId: string | null
   onPreview: (track: ListeningTrack) => void
-  onStopPreview: (trackId: string) => void
   onHoverTrack: (trackId: string | null) => void
 }
 
-function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onStopPreview, onHoverTrack }: VisualizationProps) {
+function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onHoverTrack }: VisualizationProps) {
   if (!tracks.length) return <p className="list-caption">No songs to plot.</p>
 
   const years = tracks.flatMap(({ releaseYear }) => releaseYear === undefined ? [] : [releaseYear])
@@ -306,11 +322,11 @@ function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onStopPrev
             aria-current={song.id === activeTrackId ? 'true' : undefined}
             aria-label={`Rank ${index + 1}: ${song.name} by ${song.artists.join(', ')}, ${song.releaseYear ?? 'unknown release year'}`}
             data-tooltip={`#${index + 1} · ${song.name} · ${song.artists.join(', ')} · ${song.releaseYear ?? 'Unknown year'}`}
-            onMouseEnter={() => { onHoverTrack(song.id); onPreview(song) }}
-            onMouseLeave={() => { onHoverTrack(null); onStopPreview(song.id) }}
-            onFocus={() => { onHoverTrack(song.id); onPreview(song) }}
-            onBlur={() => { onHoverTrack(null); onStopPreview(song.id) }}
-            onClick={() => onPreview(song)}
+            onMouseEnter={() => onHoverTrack(song.id)}
+            onMouseLeave={() => onHoverTrack(null)}
+            onFocus={() => onHoverTrack(song.id)}
+            onBlur={() => onHoverTrack(null)}
+            onClick={() => void onPreview(song)}
           />
         ))}
         <div className="rank-year-ticks" aria-hidden="true">
@@ -322,7 +338,7 @@ function ReleaseYears({ tracks, orderedTracks, activeNote, onPreview, onStopPrev
   )
 }
 
-function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onPreview, onStopPreview, onHoverTrack }: VisualizationProps) {
+function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onPreview, onHoverTrack }: VisualizationProps) {
   const width = 360
   const center = width / 2
   const dated = tracks.map((track) => Date.parse(track.playedAt ?? '')).filter(Number.isFinite)
@@ -352,7 +368,7 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
     <>
       {!hasTimestamps && <div className="clock-meta"><strong>{tracks.length} tracks</strong><span>Arranged by rank</span></div>}
       <div className="clock-wrap">
-        <svg className="listening-clock" viewBox={`0 0 ${width} ${width}`} role="group" aria-label="Listening clock. Hover or focus a circle to hear its musical phrase.">
+        <svg className="listening-clock" viewBox={`0 0 ${width} ${width}`} role="group" aria-label="Listening clock. Select a circle to hear its musical phrase.">
           <circle className="clock-face" cx={center} cy={center} r="139" />
           {[70, 100, 130].map((radius) => <circle className="clock-ring" key={radius} cx={center} cy={center} r={radius} />)}
           {Array.from({ length: 60 }, (_, minute) => {
@@ -386,12 +402,17 @@ function ListeningClock({ tracks, orderedTracks, activeNote, previewTrackId, onP
                   className="clock-hit-area"
                   cx={x} cy={y} r="10"
                   role="button" tabIndex={0}
-                  aria-label={`${track.name} by ${track.artists.join(', ')}, ${duration(track.durationMs)}${date ? `, ${timeFormat.format(date)}` : `, rank ${index + 1}`}. Hover or focus to hear phrase.`}
-                  onMouseEnter={() => { onHoverTrack(track.id); onPreview(track) }}
-                  onMouseLeave={() => { onHoverTrack(null); onStopPreview(track.id) }}
-                  onFocus={() => { onHoverTrack(track.id); onPreview(track) }}
-                  onBlur={() => { onHoverTrack(null); onStopPreview(track.id) }}
-                  onClick={() => onPreview(track)}
+                  aria-label={`${track.name} by ${track.artists.join(', ')}, ${duration(track.durationMs)}${date ? `, ${timeFormat.format(date)}` : `, rank ${index + 1}`}. Select to hear phrase.`}
+                  onMouseEnter={() => onHoverTrack(track.id)}
+                  onMouseLeave={() => onHoverTrack(null)}
+                  onFocus={() => onHoverTrack(track.id)}
+                  onBlur={() => onHoverTrack(null)}
+                  onClick={() => void onPreview(track)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    void onPreview(track)
+                  }}
                 >
                   <title>{`${track.name} · ${date ? timeFormat.format(date) : 'Rank ' + (index + 1)}`}</title>
                 </circle>
@@ -468,7 +489,7 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <h2>How to use the app</h2>
         <ol>
           <li>Choose recently played or one of the three top-song time ranges.</li>
-          <li>Play the full sequence, or hover over a song to hear it by itself.</li>
+          <li>Play the full sequence, or select a point in the visualization to hear that song by itself.</li>
           <li>Change one control at a time and replay the same data. I recommend starting with equal spacing so the rhythm stays consistent.</li>
           <li>Compare one note per song with the longer motifs to hear what each added dimension changes.</li>
         </ol>

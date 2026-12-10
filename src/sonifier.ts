@@ -14,14 +14,36 @@ function normalize(value: number | undefined, values: number[]) {
 
 export type SonificationRun = { stop: () => void; duration: number }
 
-export function playSonification(
+type SafariAudioWindow = Window & typeof globalThis & {
+  webkitAudioContext?: typeof AudioContext
+}
+
+async function createRunningAudioContext() {
+  const AudioContextClass = window.AudioContext || (window as SafariAudioWindow).webkitAudioContext
+  if (!AudioContextClass) throw new Error('Web Audio is not supported in this browser.')
+
+  const context = new AudioContextClass()
+  try {
+    if (context.state !== 'running') await context.resume()
+  } catch (error) {
+    await context.close()
+    throw error
+  }
+  if (context.state !== 'running') {
+    await context.close()
+    throw new Error('Audio playback was blocked by the browser.')
+  }
+  return context
+}
+
+export async function playSonification(
   tracksInPlaybackOrder: ListeningTrack[],
   settings: SonificationSettings,
   onNote: (index: number) => void,
   onEnd: () => void,
-): SonificationRun {
+): Promise<SonificationRun> {
   const tracks = tracksInPlaybackOrder
-  const context = new AudioContext()
+  const context = await createRunningAudioContext()
   const master = context.createGain()
   const compressor = context.createDynamicsCompressor()
   master.gain.value = 0.24
@@ -52,13 +74,13 @@ export function playSonification(
   }
 }
 
-export function playTrackPhrase(
+export async function playTrackPhrase(
   trackIndex: number,
   tracks: ListeningTrack[],
   settings: SonificationSettings,
   onEnd: () => void,
-): SonificationRun {
-  const context = new AudioContext()
+): Promise<SonificationRun> {
+  const context = await createRunningAudioContext()
   const master = context.createGain()
   const compressor = context.createDynamicsCompressor()
   master.gain.value = 0.24
