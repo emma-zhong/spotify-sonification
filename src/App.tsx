@@ -462,39 +462,34 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       <h1 className="page-title" ref={heading} tabIndex={-1}>Methods</h1>
       <section className="panel">
         <h2>What each view shows</h2>
-        <p>Recently played uses a clock to place each play at its local time of day, with color separating AM from PM. Top songs use a scatter plot with Spotify rank on the horizontal axis and album release year on the vertical axis. Changing the listening view loads a different source list rather than filtering one shared set of songs.</p>
+        <p>My app has one recently played view and three top-song views. Recently played uses a clock to show the local time when each song was played, with separate colors for AM and PM. Top songs use a scatter plot with Spotify rank on the horizontal axis and album release year on the vertical axis. Each view uses its own list of songs.</p>
       </section>
       <section className="panel">
         <h2>How to use the app</h2>
         <ol>
-          <li>Select recently played or one of the three top-song time ranges from the bundled sample snapshot.</li>
-          <li>Play the full sequence or hover or focus a song to hear it individually.</li>
-          <li>Change one control at a time and replay the same data. Equal spacing provides a baseline for comparing the data-driven rhythms.</li>
-          <li>Use one, two, three, and four notes per song to hear what each added data dimension contributes.</li>
+          <li>Choose recently played or one of the three top-song time ranges.</li>
+          <li>Play the full sequence, or hover over a song to hear it by itself.</li>
+          <li>Change one control at a time and replay the same data. I recommend starting with equal spacing so the rhythm stays consistent.</li>
+          <li>Compare one note per song with the longer motifs to hear what each added dimension changes.</li>
         </ol>
       </section>
       <section className="panel">
         <h2>Why this version uses sample data</h2>
-        <p>Spotify limits Personal-tier Web API apps to the app owner and five other users who must be added manually in the Developer Dashboard. A successful Spotify login does not give other public visitors API access. To keep the project available to anyone with the link, this version opens directly on a fixed personal snapshot instead of offering Spotify sign-in.</p>
+        <p>Spotify limits Personal-tier Web API apps to the app owner and five other users added through the Developer Dashboard. This means that most visitors still could not use the API after logging in. I used a fixed personal snapshot so anyone with the link can try every part of the app.</p>
       </section>
       <section className="panel">
         <h2>From listening data to sound</h2>
-        <p>Each play or ranked song becomes a selectable one- to four-note motif with a bass note underneath. Notes are added in a fixed data order: the selected pitch root, track duration, release year relative to the newest release in the view, and primary artist. Scale-degree movement keeps the sequence in the selected key.</p>
+        <p>I turn each song into a one- to four-note motif with a bass note underneath. The notes are always added in the same order: the selected pitch root, track duration, release year relative to the newest release in the view, and primary artist. Every note stays in the key selected by the user.</p>
         <dl>
-          <dt>Notes per song</dt><dd>Choose how much of the motif to hear. One note plays only the selected pitch root; two adds duration; three adds release year; and four adds primary artist.</dd>
-          <dt>Pitch and key</dt><dd>Map time of day, Spotify rank, primary artist, release year, or artist genre to the root note. Values are placed across a diatonic range so differences remain audible while every note stays in the selected major or natural minor scale.</dd>
-          <dt>Playback order</dt><dd>Choose how songs are sequenced without changing their positions in the visualization. Songs missing a value for the selected order play last.</dd>
-          <dt>Rhythm and tempo</dt><dd>Phrase spacing can be equal, based on the previous track’s duration, or based on compressed time differences between recent plays. Each selected note stretches to fill its share of that spacing. Tempo ranges from 56 to 200 BPM.</dd>
-          <dt>Sound</dt><dd>The browser synthesizes every motif with a consistent sine-wave voice and a quieter bass note one octave below the root. Keeping one timbre makes changes in pitch, rhythm, and note count easier to compare.</dd>
+          <dt>Notes per song</dt><dd>One note plays only the selected pitch root. Two notes add duration, three add release year, and four add primary artist.</dd>
+          <dt>Pitch and key</dt><dd>Pitch can represent time of day, Spotify rank, primary artist, release year, or artist genre. I use a diatonic range so the differences stay audible while the notes remain in the selected major or minor key.</dd>
+          <dt>Playback order</dt><dd>Playback order changes the song sequence without moving the points in the visualization. Songs missing the selected value play last.</dd>
+          <dt>Rhythm and tempo</dt><dd>Rhythm can use equal spacing, track duration, or compressed gaps between recent plays. Each note stretches to fill its part of the rhythmic interval. Tempo ranges from 56 to 200 BPM.</dd>
         </dl>
       </section>
       <section className="panel">
-        <h2>Reading playback</h2>
-        <p>The plot and clock stay in their original display order when playback order changes, so the same visual point can be followed across different sequences. The active marker, clock hand, song row, and staff position follow the sound currently playing. The staff shows the synthesized root pitch assigned by the selected mapping; it does not transcribe the original recording.</p>
-      </section>
-      <section className="panel">
         <h2>Sources and credits</h2>
-        <p>The sample is a personal Spotify snapshot captured on December 8, 2026. The app was built with React, TypeScript, Vite, Lucide icons, the Web Audio API, and assistance from OpenAI Codex.</p>
+        <p>The sample is my personal Spotify snapshot from December 8, 2026. I built the app with React, TypeScript, Vite, Lucide icons, and the Web Audio API, with assistance from OpenAI Codex.</p>
         <ul>
           <li><a href="https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers">Spotify Web API access tiers</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
@@ -514,18 +509,18 @@ function Conclusions({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       <h1 className="page-title" ref={heading} tabIndex={-1}>Conclusions</h1>
       <section className="panel">
         <h2>Useful comparisons</h2>
-        <p>Equal spacing works as a control condition: it keeps the pacing regular so pitch differences are easier to compare. Listening gaps and track duration then show which changes come from the timing rule rather than the melodic mapping.</p>
-        <p>One note per song makes the selected root mapping easiest to follow. Adding notes layers in duration, release year, and artist, increasing the amount of information while making individual dimensions harder to separate. Neither version is universally better; they support different listening tasks.</p>
-        <p>Playback order changes which songs are heard next to one another without rearranging the visualization. This makes it possible to compare chronological, ranked, release-year, and duration-based sequences against one stable visual reference.</p>
+        <p>Equal spacing keeps the rhythm consistent, which makes pitch differences easier to hear. Switching to listening gaps or track duration shows how much the rhythm changes the same sequence.</p>
+        <p>One note per song makes the selected pitch mapping easiest to follow. Adding notes includes duration, release year, and artist, so the sonification carries more information but can be harder to understand. I included both options so users can compare them.</p>
+        <p>Playback order changes which songs are heard next to each other without rearranging the visualization. Users can compare sequences based on time, rank, release year, or duration while using the same visual reference.</p>
       </section>
       <section className="panel">
         <h2>How to read the sample</h2>
-        <p>The clock is most useful for locating bursts of activity and pauses, while the top-song plots make changes in the distribution of release years visible across Spotify’s ranking windows. These views describe the supplied snapshot; they are not a general profile of every listener.</p>
+        <p>The clock makes groups of recent plays and longer pauses easier to notice. The top-song plots show how the release years change across Spotify’s three ranking windows. These patterns only describe the sample data and should not be treated as a general profile of every listener.</p>
       </section>
       <section className="panel">
         <h2>What the app does not measure</h2>
-        <p>The app does not analyze or replay the original recordings, and it does not receive Spotify audio features such as BPM or danceability. Top songs are ranks rather than play counts, recently played is a limited window, and album release year may describe a reissue.</p>
-        <p>The interface does not infer mood, intention, or the reason a song appears repeatedly. It presents the available fields and keeps the mapping controls visible so those limits can be considered while listening.</p>
+        <p>My app does not analyze or replay the original songs, and it does not receive Spotify audio features such as BPM or danceability. Top songs are rankings rather than play counts, recently played only includes 50 songs, and an album release year may describe a reissue.</p>
+        <p>The data cannot explain someone’s mood, intention, or why a song appears repeatedly. I keep the mapping controls visible so users can see how their choices change the sonification.</p>
       </section>
     </main>
   )
