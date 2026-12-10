@@ -9,14 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL Vite prints, usually `http://localhost:5173/`, to try the demo. To enable Spotify sign-in, configure one Spotify developer app for the deployment:
-
-1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Register each local URL you use (for example, both `http://localhost:5173/` and `http://127.0.0.1:5173/`) and your exact deployed HTTPS URL with a trailing slash (for example, `https://your-project.vercel.app/`) as redirect URIs. The URL must match the browser address, including the host and trailing slash. Register each preview domain separately if you want Spotify sign-in there. [Spotify redirect URI rules](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri)
-3. For local development, copy `.env.example` to `.env.local`, set `VITE_SPOTIFY_CLIENT_ID` to the app's public Client ID, and restart Vite. In Vercel, set the same variable under **Settings → Environment Variables** and redeploy so Vite includes it in the build. Keep your Spotify Client Secret out of client-side configuration.
-4. If your Spotify app uses Development Mode, add your testers to its user allowlist. [Spotify quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
-
-Visitors click **Connect Spotify** and approve the `user-read-recently-played` and `user-top-read` permissions in a Spotify popup. They can also choose **Use sample data** to try all four views without signing in.
+Open the local URL Vite prints, usually `http://localhost:5173/`, to explore all four views using the bundled personal Spotify snapshot. Spotify restricts Personal-tier Web API apps to the owner and five manually added users, so this public version does not offer Spotify sign-in.
 
 In the workspace, select **Recently played** or **Top songs** for roughly four weeks, six months, or one year. Recently played defaults to oldest play first. Top songs defaults to Spotify rank order with equal spacing. Use **Playback order** to change the sequence. The sample uses a static personal Spotify snapshot captured on December 8, 2026. Open **Methods** for the mapping details and **Conclusions** for findings and interpretation limits.
 

@@ -4,7 +4,6 @@ import { demoTopTracks, demoTracks } from './demoData'
 import { getMidi, playSonification, playTrackPhrase, type SonificationRun } from './sonifier'
 import { pitchNames, staffPitch } from './staff'
 import { orderTracks, type PlaybackOrder } from './playbackOrder'
-import { beginSpotifyLogin, disconnectSpotify, fetchSpotifyTracks, hasSpotifySession, spotifyClientId } from './spotify'
 import type { ListeningTrack, NoteCount, SonificationSettings, TrackRange } from './types'
 
 const ranges: [TrackRange, string][] = [
@@ -25,12 +24,9 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nu
 const localDayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 export default function App() {
-  const [screen, setScreen] = useState<'welcome' | 'workspace' | 'methods' | 'conclusions'>('welcome')
-  const [source, setSource] = useState<'sample' | 'spotify'>('sample')
-  const [connected, setConnected] = useState(hasSpotifySession)
+  const [screen, setScreen] = useState<'workspace' | 'methods' | 'conclusions'>('workspace')
   const [range, setRange] = useState<TrackRange>('recent')
   const [tracks, setTracks] = useState(demoTracks)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
   const [activeNote, setActiveNote] = useState<number | null>(null)
@@ -99,48 +95,12 @@ export default function App() {
     setScreen(next)
   }
 
-  function showSample() {
-    setSource('sample')
-    setRange('recent')
-    setTracks(demoTracks)
-    navigate('workspace')
-  }
-
-  async function loadTracks(nextRange: TrackRange, connect = false) {
+  function loadTracks(nextRange: TrackRange) {
     stopPlayback()
     setError('')
-    if (!connect && source === 'sample') {
-      setTracks(nextRange === 'recent' ? demoTracks : demoTopTracks(nextRange))
-      setRange(nextRange)
-      trackList.current?.scrollTo(0, 0)
-      return
-    }
-
-    setLoading(true)
-    try {
-      if (connect) {
-        await beginSpotifyLogin()
-        setConnected(true)
-      }
-      const result = await fetchSpotifyTracks(nextRange)
-      setTracks(result)
-      setRange(nextRange)
-      trackList.current?.scrollTo(0, 0)
-      if (connect) {
-        setSource('spotify')
-        navigate('workspace')
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load Spotify tracks.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  function disconnect() {
-    disconnectSpotify()
-    setConnected(false)
-    navigate('welcome')
+    setTracks(nextRange === 'recent' ? demoTracks : demoTopTracks(nextRange))
+    setRange(nextRange)
+    trackList.current?.scrollTo(0, 0)
   }
 
   function togglePlayback() {
@@ -163,7 +123,7 @@ export default function App() {
   }
 
   function previewTrack(track: ListeningTrack) {
-    if (playing || loading) return
+    if (playing) return
     const index = orderedTracks.findIndex((item) => item.id === track.id)
     if (index < 0 || previewTrackId === track.id) return
     playback.current?.stop()
@@ -190,35 +150,13 @@ export default function App() {
     playback.current?.stop()
   }
 
-  if (screen === 'welcome') {
-    return (
-      <main className="welcome">
-        <div className="welcome-content">
-          <AnimatedWelcomeTitle heading={heading} />
-          <p>Turn your listening history into sound.</p>
-          <div className="welcome-actions">
-            <button className="button primary" onClick={() => void loadTracks('recent', true)} disabled={loading || !spotifyClientId}>
-              {loading ? 'Connecting…' : 'Connect Spotify'}
-            </button>
-            <button className="button" onClick={showSample} disabled={loading}>Use sample data</button>
-          </div>
-          {!spotifyClientId && <p className="fine-print">Spotify sign-in is unavailable on this build.</p>}
-          {error && <p role="alert" className="error">{error}</p>}
-          {connected && <button className="text-button" onClick={disconnect} disabled={loading}>Disconnect Spotify</button>}
-        </div>
-      </main>
-    )
-  }
-
   return (
     <div className="page">
-      <header className="page-header">
-        <button className="text-button" onClick={() => navigate(showingDetails ? 'workspace' : 'welcome')} disabled={loading}>
-          <ArrowLeft size={17} />{showingDetails ? 'Back to sonification' : 'Change data source'}
-        </button>
-        {source === 'spotify'
-          ? <button className="text-button" onClick={disconnect} disabled={loading}>Disconnect Spotify</button>
-          : <span className="source-label">Using sample data</span>}
+      <header className={'page-header' + (showingDetails ? '' : ' source-only')}>
+        {showingDetails && <button className="text-button" onClick={() => navigate('workspace')}>
+          <ArrowLeft size={17} />Back to sonification
+        </button>}
+        <span className="source-label">Using sample data</span>
       </header>
       {screen === 'methods' ? <Methods heading={heading} /> : screen === 'conclusions' ? <Conclusions heading={heading} /> : (
         <main>
@@ -227,7 +165,7 @@ export default function App() {
             <section className="panel" aria-labelledby="visualization-heading">
               <div className="panel-heading">
                 <h2 id="visualization-heading">{recent ? 'Listening clock' : 'Top songs'}</h2>
-                <button className="button primary play-button" onClick={togglePlayback} disabled={loading || !tracks.length}>
+                <button className="button primary play-button" onClick={togglePlayback} disabled={!tracks.length}>
                   {playing ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
                   {playing ? 'Stop' : 'Play'}
                 </button>
@@ -256,7 +194,7 @@ export default function App() {
                 <span style={{ width: playbackProgress + '%' }} />
               </div>
 
-              <fieldset className="controls" disabled={playing || loading}>
+              <fieldset className="controls" disabled={playing}>
                 <Select label="Playback order" value={order} options={orderOptions}
                   onChange={(next) => {
                     stopPlayback()
@@ -290,19 +228,11 @@ export default function App() {
 
             <section className="panel tracks-panel" aria-labelledby="tracks-heading">
               <div className="panel-heading"><h2 id="tracks-heading">Songs</h2>{!recent && <span className="track-count">{tracks.length} tracks</span>}</div>
-              <Select label="Listening view" value={range} options={ranges} onChange={(next) => void loadTracks(next)} disabled={loading} />
-              {loading && <p role="status" className="list-caption">Loading Spotify tracks…</p>}
+              <Select label="Listening view" value={range} options={ranges} onChange={loadTracks} />
               {error && <p role="alert" className="error">{error}</p>}
               {!tracks.length && <p className="list-caption">No tracks found in this view.</p>}
-              <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'} aria-busy={loading}>
-                {loading ? Array.from({ length: 6 }, (_, index) => (
-                  <li className="track-row skeleton-row" key={index} aria-hidden="true">
-                    <span className="skeleton skeleton-index" />
-                    <span className="skeleton skeleton-cover" />
-                    <span className="skeleton-copy"><i className="skeleton" /><i className="skeleton short" /></span>
-                    <span className="skeleton skeleton-detail" />
-                  </li>
-                )) : tracks.map((track, index) => {
+              <ol className="track-list" ref={trackList} tabIndex={0} aria-label={recent ? 'Recently played songs' : 'Ranked top songs'}>
+                {tracks.map((track, index) => {
                   const playbackIndex = playbackIndexes.get(track.id) ?? index
                   const active = activeNote === playbackIndex
                   const midi = getMidi(playbackIndex, orderedTracks, settings)
@@ -322,8 +252,8 @@ export default function App() {
                 })}
               </ol>
               <div className="methods-links">
-                <button className="text-button methods-link" onClick={() => navigate('methods')} disabled={loading}>Methods <ArrowRight size={17} /></button>
-                <button className="text-button methods-link" onClick={() => navigate('conclusions')} disabled={loading}>Conclusions <ArrowRight size={17} /></button>
+                <button className="text-button methods-link" onClick={() => navigate('methods')}>Methods <ArrowRight size={17} /></button>
+                <button className="text-button methods-link" onClick={() => navigate('conclusions')}>Conclusions <ArrowRight size={17} /></button>
               </div>
             </section>
           </div>
@@ -526,49 +456,26 @@ function Select<Value extends string>({ label, options, value, onChange, disable
   )
 }
 
-function AnimatedWelcomeTitle({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
-  const [isDrawing, setIsDrawing] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    let animationFrame: number | undefined
-
-    document.fonts.ready.then(() => {
-      if (cancelled) return
-      animationFrame = requestAnimationFrame(() => setIsDrawing(true))
-    })
-
-    return () => {
-      cancelled = true
-      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame)
-    }
-  }, [])
-
-  return (
-    <h1 className={'welcome-title' + (isDrawing ? ' is-drawing' : '')} ref={heading} tabIndex={-1} aria-label="Spotify Sonification">
-      <svg viewBox="0 0 900 160" aria-hidden="true" focusable="false">
-        <text x="4" y="112">spotify sonification</text>
-      </svg>
-    </h1>
-  )
-}
-
 function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
   return (
     <main className="methods">
       <h1 className="page-title" ref={heading} tabIndex={-1}>Methods</h1>
       <section className="panel">
-        <h2>Project challenge</h2>
-        <p>This app asks how translating personal Spotify metadata into pitch and rhythm can make listening patterns perceptible, and what that representation leaves out. It is meant to reveal dense listening sessions, long pauses, and changes in the release years and rankings of top songs across different time ranges.</p>
+        <h2>What each view shows</h2>
+        <p>Recently played uses a clock to place each play at its local time of day, with color separating AM from PM. Top songs use a scatter plot with Spotify rank on the horizontal axis and album release year on the vertical axis. Changing the listening view loads a different source list rather than filtering one shared set of songs.</p>
       </section>
       <section className="panel">
         <h2>How to use the app</h2>
         <ol>
-          <li>Choose the sample snapshot or connect a Spotify account, then select a listening view.</li>
+          <li>Select recently played or one of the three top-song time ranges from the bundled sample snapshot.</li>
           <li>Play the full sequence or hover or focus a song to hear it individually.</li>
           <li>Change one control at a time and replay the same data. Equal spacing provides a baseline for comparing the data-driven rhythms.</li>
           <li>Use one, two, three, and four notes per song to hear what each added data dimension contributes.</li>
         </ol>
+      </section>
+      <section className="panel">
+        <h2>Why this version uses sample data</h2>
+        <p>Spotify limits Personal-tier Web API apps to the app owner and five other users who must be added manually in the Developer Dashboard. A successful Spotify login does not give other public visitors API access. To keep the project available to anyone with the link, this version opens directly on a fixed personal snapshot instead of offering Spotify sign-in.</p>
       </section>
       <section className="panel">
         <h2>From listening data to sound</h2>
@@ -582,13 +489,14 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         </dl>
       </section>
       <section className="panel">
-        <h2>Course connection</h2>
-        <p>The project makes the course’s levels of representation tangible: listening becomes platform metadata, metadata becomes visual position and synthesized sound, and each transformation reveals some relationships while hiding others. It also connects sonification design to course discussions of streaming, filtering, surveillance, and the limits of musical datasets.</p>
+        <h2>Reading playback</h2>
+        <p>The plot and clock stay in their original display order when playback order changes, so the same visual point can be followed across different sequences. The active marker, clock hand, song row, and staff position follow the sound currently playing. The staff shows the synthesized root pitch assigned by the selected mapping; it does not transcribe the original recording.</p>
       </section>
       <section className="panel">
         <h2>Sources and credits</h2>
-        <p>The sample is a personal Spotify snapshot captured on December 8, 2026. The app was built with React, TypeScript, Vite, Lucide icons, the WindSong typeface, the Web Audio API, and assistance from OpenAI Codex.</p>
+        <p>The sample is a personal Spotify snapshot captured on December 8, 2026. The app was built with React, TypeScript, Vite, Lucide icons, the Web Audio API, and assistance from OpenAI Codex.</p>
         <ul>
+          <li><a href="https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers">Spotify Web API access tiers</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-recently-played">Spotify Recently Played Tracks</a></li>
           <li><a href="https://developer.spotify.com/documentation/web-api/reference/get-users-top-artists-and-tracks">Spotify Top Items</a></li>
           <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API">MDN Web Audio API</a></li>
@@ -605,16 +513,19 @@ function Conclusions({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
     <main className="methods">
       <h1 className="page-title" ref={heading} tabIndex={-1}>Conclusions</h1>
       <section className="panel">
-        <h2>Assessment and findings</h2>
-        <p>The controls provide built-in comparisons. Equal spacing isolates the melodic mapping; switching to listening gaps tests whether temporal clusters remain audible. Reducing the sequence to one note establishes a root-pitch baseline, while adding notes tests whether duration, release year, and artist provide distinguishable information without obscuring that root.</p>
-        <p>In the sample snapshot, 50 recent plays span about 83 hours. Thirty-seven consecutive gaps are under five minutes, while ten exceed an hour, including one gap longer than 29 hours. The listening-gap rhythm therefore separates compact sessions from breaks much more clearly than equal spacing.</p>
-        <p>The release-year views show that the selected time range changes the apparent listening profile. Twenty-seven of the 50 recent plays are releases from 2024–2026. In the six-month top songs, 31 of 50 are from 2026, while the one-year view is led by 2024 releases. The app can reveal these differences, but it cannot explain why they occurred.</p>
+        <h2>Useful comparisons</h2>
+        <p>Equal spacing works as a control condition: it keeps the pacing regular so pitch differences are easier to compare. Listening gaps and track duration then show which changes come from the timing rule rather than the melodic mapping.</p>
+        <p>One note per song makes the selected root mapping easiest to follow. Adding notes layers in duration, release year, and artist, increasing the amount of information while making individual dimensions harder to separate. Neither version is universally better; they support different listening tasks.</p>
+        <p>Playback order changes which songs are heard next to one another without rearranging the visualization. This makes it possible to compare chronological, ranked, release-year, and duration-based sequences against one stable visual reference.</p>
       </section>
       <section className="panel">
-        <h2>Limits and ethics</h2>
-        <p>Spotify top songs are rankings, not play counts, and they do not include timestamps or listening contexts. Recently played supplies only a limited window. Release year refers to the listed album or single rather than necessarily the original recording, and missing metadata can remove a mapping or place a track at a middle value.</p>
-        <p>The interface transforms a platform’s partial record into another representation. Normalization, ordering, scale choice, and compression make patterns audible but also simplify them. A repeated song could reflect preference, a shared speaker, a playlist, or an accidental loop; none of those explanations can be established from the metadata alone.</p>
-        <p>Listening histories are personal behavioral data. The app requests only Spotify’s recently played and top-items permissions, processes the returned data in the browser, and does not treat the resulting profile as a complete account of a listener’s identity or taste.</p>
+        <h2>How to read the sample</h2>
+        <p>The clock is most useful for locating bursts of activity and pauses, while the top-song plots make changes in the distribution of release years visible across Spotify’s ranking windows. These views describe the supplied snapshot; they are not a general profile of every listener.</p>
+      </section>
+      <section className="panel">
+        <h2>What the app does not measure</h2>
+        <p>The app does not analyze or replay the original recordings, and it does not receive Spotify audio features such as BPM or danceability. Top songs are ranks rather than play counts, recently played is a limited window, and album release year may describe a reissue.</p>
+        <p>The interface does not infer mood, intention, or the reason a song appears repeatedly. It presents the available fields and keeps the mapping controls visible so those limits can be considered while listening.</p>
       </section>
     </main>
   )
