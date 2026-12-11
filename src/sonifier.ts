@@ -12,7 +12,34 @@ function normalize(value: number | undefined, values: number[]) {
   return (value - min) / Math.max(1, Math.max(...values) - min)
 }
 
-export type SonificationRun = { stop: () => void; duration: number }
+export type SonificationRun = {
+  stop: () => void
+  setVolume: (volume: number) => void
+  duration: number
+}
+
+const DEFAULT_MASTER_GAIN = 0.24
+
+function volumeGain(volume: number) {
+  return DEFAULT_MASTER_GAIN * (volume / 100) ** 2
+}
+
+function setMasterVolume(context: AudioContext, master: GainNode, volume: number) {
+  master.gain.setTargetAtTime(volumeGain(volume), context.currentTime, 0.015)
+}
+
+function createOutput(context: AudioContext, volume: number) {
+  const master = context.createGain()
+  const compressor = context.createDynamicsCompressor()
+  compressor.threshold.value = -10
+  compressor.knee.value = 20
+  compressor.ratio.value = 6
+  compressor.attack.value = 0.003
+  compressor.release.value = 0.2
+  master.gain.value = volumeGain(volume)
+  master.connect(compressor).connect(context.destination)
+  return master
+}
 
 type SafariAudioWindow = Window & typeof globalThis & {
   webkitAudioContext?: typeof AudioContext
@@ -39,15 +66,13 @@ async function createRunningAudioContext() {
 export async function playSonification(
   tracksInPlaybackOrder: ListeningTrack[],
   settings: SonificationSettings,
+  volume: number,
   onNote: (index: number) => void,
   onEnd: () => void,
 ): Promise<SonificationRun> {
   const tracks = tracksInPlaybackOrder
   const context = await createRunningAudioContext()
-  const master = context.createGain()
-  const compressor = context.createDynamicsCompressor()
-  master.gain.value = 0.24
-  master.connect(compressor).connect(context.destination)
+  const master = createOutput(context, volume)
   const secondsPerBeat = 60 / settings.tempo
   const starts = getStarts(tracks, settings, secondsPerBeat)
   const finalSlot = getPhraseSlot(starts, tracks.length - 1, secondsPerBeat)
@@ -70,6 +95,7 @@ export async function playSonification(
   timers.push(window.setTimeout(() => { onEnd(); void context.close() }, totalDuration * 1000))
   return {
     duration: totalDuration,
+    setVolume: (nextVolume) => setMasterVolume(context, master, nextVolume),
     stop: () => { timers.forEach(clearTimeout); void context.close(); onEnd() },
   }
 }
@@ -78,13 +104,11 @@ export async function playTrackPhrase(
   trackIndex: number,
   tracks: ListeningTrack[],
   settings: SonificationSettings,
+  volume: number,
   onEnd: () => void,
 ): Promise<SonificationRun> {
   const context = await createRunningAudioContext()
-  const master = context.createGain()
-  const compressor = context.createDynamicsCompressor()
-  master.gain.value = 0.24
-  master.connect(compressor).connect(context.destination)
+  const master = createOutput(context, volume)
   const beat = 60 / settings.tempo
   const phrase = getPhrase(trackIndex, tracks, settings)
   const starts = getStarts(tracks, settings, beat)
@@ -98,6 +122,7 @@ export async function playTrackPhrase(
   const timer = window.setTimeout(() => { onEnd(); void context.close() }, totalDuration * 1000)
   return {
     duration: totalDuration,
+    setVolume: (nextVolume) => setMasterVolume(context, master, nextVolume),
     stop: () => { window.clearTimeout(timer); void context.close(); onEnd() },
   }
 }

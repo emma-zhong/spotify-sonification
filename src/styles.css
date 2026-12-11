@@ -108,6 +108,10 @@ h1, h2, p { margin: 0; }
 .playback-progress { display: none; height: 4px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: var(--soft); }
 .playback-progress.visible { display: block; }
 .playback-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #525252, #a3a3a3); transition: width 180ms ease; }
+.volume-control { display: grid; gap: 7px; margin-top: 14px; font-size: .9375rem; font-weight: 600; }
+.volume-control > span { display: flex; justify-content: space-between; gap: 8px; }
+.volume-control output { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.volume-control input { width: 100%; min-height: 32px; margin: 0; accent-color: var(--accent); }
 .rank-year-chart { position: relative; margin: 0; padding: 0 16px 0 64px; color: var(--muted); font-size: .8125rem; }
 .rank-year-y-label { position: absolute; top: 0; left: 0; display: flex; height: 220px; align-items: center; writing-mode: vertical-rl; transform: rotate(180deg); }
 .rank-year-plot { position: relative; height: 220px; border-left: 1.5px solid #9aa6b2; border-bottom: 1.5px solid #9aa6b2; }

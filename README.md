@@ -15,7 +15,7 @@ In the workspace, select **Recently played** or **Top songs** for roughly four w
 
 ## Sonification mappings
 
-- One play or ranked track = a selectable one- to four-note phrase with a bass note. Notes are added in this order: the selected pitch root, track duration, exact release year relative to the newest release in the view, and primary artist. Every note stays in the selected major or minor key.
+- One play or ranked track = a selectable one- to four-note phrase. Notes are added in this order: the selected pitch root, track duration, exact release year relative to the newest release in the view, and primary artist. Every note stays in the selected major or minor key.
 - In the listening clock, angle represents local play time. Color indicates AM or PM, and markers can move inward or outward to reduce overlap. Top songs appear in a scatter plot of album or single release year versus Spotify rank. The plot positions stay fixed when playback order changes.
 - Pitch can represent time of day, primary artist, album release year, artist genre, or rank in a top-songs view.
 - Rhythm can preserve strongly contrasted compressed gaps between listening events, use equal spacing, or leave substantially more space after longer tracks. Each note lengthens to fill its share of the resulting phrase spacing.

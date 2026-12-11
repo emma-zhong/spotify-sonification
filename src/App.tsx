@@ -29,6 +29,7 @@ export default function App() {
   const [tracks, setTracks] = useState(demoTracks)
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
+  const [volume, setVolume] = useState(100)
   const [activeNote, setActiveNote] = useState<number | null>(null)
   const [previewTrackId, setPreviewTrackId] = useState<string | null>(null)
   const [hoverTrackId, setHoverTrackId] = useState<string | null>(null)
@@ -116,7 +117,7 @@ export default function App() {
       playback.current?.stop()
       setError('')
       let run: SonificationRun
-      run = await playSonification(orderedTracks, settings, setActiveNote, () => {
+      run = await playSonification(orderedTracks, settings, volume, setActiveNote, () => {
         if (playback.current !== run) return
         playback.current = null
         setPreviewTrackId(null)
@@ -149,7 +150,7 @@ export default function App() {
     setError('')
     try {
       let run: SonificationRun
-      run = await playTrackPhrase(index, orderedTracks, settings, () => {
+      run = await playTrackPhrase(index, orderedTracks, settings, volume, () => {
         if (playback.current !== run) return
         playback.current = null
         setPreviewTrackId(null)
@@ -210,6 +211,16 @@ export default function App() {
                 aria-valuenow={playing ? (activeNote ?? -1) + 1 : undefined}>
                 <span style={{ width: playbackProgress + '%' }} />
               </div>
+
+              <label className="volume-control">
+                <span>Volume <output>{volume}%</output></span>
+                <input aria-label="Volume" type="range" min="25" max="400" step="25" value={volume}
+                  onChange={(event) => {
+                    const nextVolume = Number(event.target.value)
+                    setVolume(nextVolume)
+                    playback.current?.setVolume(nextVolume)
+                  }} />
+              </label>
 
               <fieldset className="controls" disabled={playing}>
                 <Select label="Playback order" value={order} options={orderOptions}
@@ -500,9 +511,8 @@ function Methods({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
       </section>
       <section className="panel">
         <h2>From listening data to sound</h2>
-        <p>I turn each song into a one- to four-note motif with a bass note underneath. The notes are always added in the same order: the selected pitch root, track duration, release year relative to the newest release in the view, and primary artist. Every note stays in the key selected by the user.</p>
+        <p>I turn each song into a one- to four-note motif. The notes are always added in the same order: the selected pitch root, track duration, release year relative to the newest release in the view, and primary artist. Every note stays in the key selected by the user.</p>
         <dl>
-          <dt>Notes per song</dt><dd>One note plays only the selected pitch root. Two notes add duration, three add release year, and four add primary artist.</dd>
           <dt>Pitch and key</dt><dd>Pitch can represent time of day, Spotify rank, primary artist, release year, or artist genre. I use a diatonic range so the differences stay audible while the notes remain in the selected major or minor key.</dd>
           <dt>Playback order</dt><dd>Playback order changes the song sequence without moving the points in the visualization. Songs missing the selected value play last.</dd>
           <dt>Rhythm and tempo</dt><dd>Rhythm can use equal spacing, track duration, or compressed gaps between recent plays. Each note stretches to fill its part of the rhythmic interval. Tempo ranges from 56 to 200 BPM.</dd>
@@ -533,10 +543,6 @@ function Conclusions({ heading }: { heading: React.Ref<HTMLHeadingElement> }) {
         <p>Equal spacing keeps the rhythm consistent, which makes pitch differences easier to hear. Switching to listening gaps or track duration shows how much the rhythm changes the same sequence.</p>
         <p>One note per song makes the selected pitch mapping easiest to follow. Adding notes includes duration, release year, and artist, so the sonification carries more information but can be harder to understand. I included both options so users can compare them.</p>
         <p>Playback order changes which songs are heard next to each other without rearranging the visualization. Users can compare sequences based on time, rank, release year, or duration while using the same visual reference.</p>
-      </section>
-      <section className="panel">
-        <h2>How to read the sample</h2>
-        <p>The clock makes groups of recent plays and longer pauses easier to notice. The top-song plots show how the release years change across Spotify’s three ranking windows. These patterns only describe the sample data and should not be treated as a general profile of every listener.</p>
       </section>
       <section className="panel">
         <h2>What the app does not measure</h2>
